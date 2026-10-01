@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "IKk3z7OSUVw=",
+  "dgSpecHash": "qCB0Dlvm0bM=",
   "success": true,
-  "projectFilePath": "C:\\Users\\darijim1\\Documents\\enhartt\\Enhartt.MVC\\Enhartt.MVC.csproj",
+  "projectFilePath": "C:\\Users\\darijim1\\Desktop\\Respaldo  del proyecto con conexion a sqlserver\\Enhartt.MVC\\Enhartt.MVC.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\darijim1\\.nuget\\packages\\azure.core\\1.25.0\\azure.core.1.25.0.nupkg.sha512",
     "C:\\Users\\darijim1\\.nuget\\packages\\azure.identity\\1.7.0\\azure.identity.1.7.0.nupkg.sha512",
@@ -103,10 +103,10 @@
     {
       "code": "NU1903",
       "level": "Warning",
-      "message": "El paquete \"Microsoft.AspNetCore.Authentication.Negotiate\" 8.0.0 tiene una vulnerabilidad de gravedad alta conocida, https://github.com/advisories/GHSA-2p3q-h3hg-jcqq",
-      "projectPath": "C:\\Users\\darijim1\\Documents\\enhartt\\Enhartt.MVC\\Enhartt.MVC.csproj",
+      "message": "Package 'Microsoft.AspNetCore.Authentication.Negotiate' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-2p3q-h3hg-jcqq",
+      "projectPath": "C:\\Users\\darijim1\\Desktop\\Respaldo  del proyecto con conexion a sqlserver\\Enhartt.MVC\\Enhartt.MVC.csproj",
       "warningLevel": 1,
-      "filePath": "C:\\Users\\darijim1\\Documents\\enhartt\\Enhartt.MVC\\Enhartt.MVC.csproj",
+      "filePath": "C:\\Users\\darijim1\\Desktop\\Respaldo  del proyecto con conexion a sqlserver\\Enhartt.MVC\\Enhartt.MVC.csproj",
       "libraryId": "Microsoft.AspNetCore.Authentication.Negotiate",
       "targetGraphs": [
         "net8.0"
@@ -115,10 +115,10 @@
     {
       "code": "NU1903",
       "level": "Warning",
-      "message": "El paquete \"Microsoft.AspNetCore.Authentication.Negotiate\" 8.0.0 tiene una vulnerabilidad de gravedad alta conocida, https://github.com/advisories/GHSA-8prm-248r-h957",
-      "projectPath": "C:\\Users\\darijim1\\Documents\\enhartt\\Enhartt.MVC\\Enhartt.MVC.csproj",
+      "message": "Package 'Microsoft.AspNetCore.Authentication.Negotiate' 8.0.0 has a known high severity vulnerability, https://github.com/advisories/GHSA-8prm-248r-h957",
+      "projectPath": "C:\\Users\\darijim1\\Desktop\\Respaldo  del proyecto con conexion a sqlserver\\Enhartt.MVC\\Enhartt.MVC.csproj",
       "warningLevel": 1,
-      "filePath": "C:\\Users\\darijim1\\Documents\\enhartt\\Enhartt.MVC\\Enhartt.MVC.csproj",
+      "filePath": "C:\\Users\\darijim1\\Desktop\\Respaldo  del proyecto con conexion a sqlserver\\Enhartt.MVC\\Enhartt.MVC.csproj",
       "libraryId": "Microsoft.AspNetCore.Authentication.Negotiate",
       "targetGraphs": [
         "net8.0"

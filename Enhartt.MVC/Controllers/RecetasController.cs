@@ -24,20 +24,27 @@ public class RecetasController : Controller
         _logger = logger;
     }
 
-    private async Task<bool> TienePermisoRecetasAsync()
+    private string ObtenerCwidActual()
     {
-        if (User?.Identity?.IsAuthenticated != true) return false;
-
-        string cwid = User.Identity?.Name ?? "";
+        string cwid = User?.Identity?.Name ?? "";
         if (cwid.Contains('\\'))
         {
             cwid = cwid.Split('\\')[1];
         }
 
-        if (string.IsNullOrEmpty(cwid))
+        if (string.IsNullOrWhiteSpace(cwid))
         {
             cwid = Environment.UserName;
         }
+
+        return string.IsNullOrWhiteSpace(cwid) ? "Usuario_Web" : cwid.Trim();
+    }
+
+    private async Task<bool> TienePermisoRecetasAsync()
+    {
+        if (User?.Identity?.IsAuthenticated != true) return false;
+
+        string cwid = ObtenerCwidActual();
 
         // 1. Validación en DLL corporativa (Magna Autotek)
         try
@@ -149,7 +156,7 @@ public class RecetasController : Controller
             return BadRequest(new { success = false, message = "No se recibieron parámetros válidos para guardar." });
         }
 
-        string usuario = User?.Identity?.Name ?? "Usuario_Web";
+        string usuario = ObtenerCwidActual();
 
         try
         {
@@ -238,7 +245,7 @@ public class RecetasController : Controller
             return BadRequest(new { success = false, message = "Datos de máquina o salida no válidos." });
         }
 
-        string usuario = User?.Identity?.Name ?? "Usuario_Web";
+        string usuario = ObtenerCwidActual();
 
         try
         {
@@ -300,7 +307,7 @@ public class RecetasController : Controller
             return BadRequest(new { success = false, message = "El nombre de la celda y el ID de máquina son obligatorios." });
         }
 
-        string usuario = User?.Identity?.Name ?? "Usuario_Web";
+        string usuario = ObtenerCwidActual();
 
         try
         {

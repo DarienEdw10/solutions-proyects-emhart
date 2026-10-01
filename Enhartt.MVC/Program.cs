@@ -5,6 +5,8 @@ using Magna.Cosma.Autotek.Autentificacion.Library;
 using Microsoft.AspNetCore.Authentication.Negotiate;
 using Microsoft.EntityFrameworkCore;
 using Logger = Magna.Cosma.Autotek.Log.Logger;
+using Enhartt.Web.Hubs;
+using Enhartt.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -42,7 +44,7 @@ builder.Services.AddSingleton<RepositorioEmpleados>(sp =>
     new RepositorioEmpleados(settingsAutentificacion, logger));
 
 // =============================================================
-// 3. INYECCIÓN DE DEPENDENCIAS MVC Y BASE DE DATOS OPTIMIZADA
+// 3. INYECCIÓN DE DEPENDENCIAS MVC, BD Y SIGNALR
 // =============================================================
 builder.Services.AddControllersWithViews();
 
@@ -51,7 +53,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 {
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"), sqlOptions =>
     {
-        sqlOptions.CommandTimeout(5); // Máximo 5 segundos de espera por consulta
+        sqlOptions.CommandTimeout(15); // Aumentado a 15s para evitar abortos en cálculo T-SQL
         sqlOptions.EnableRetryOnFailure(
             maxRetryCount: 2,
             maxRetryDelay: TimeSpan.FromSeconds(2),
@@ -62,6 +64,10 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddScoped<IRepository, Repository>();
 builder.Services.AddScoped<EnharttService>();
 builder.Services.AddHttpContextAccessor();
+
+// *** REGISTRO DE SIGNALR Y SERVICIO EN SEGUNDO PLANO (SIMULADOR) ***
+builder.Services.AddSignalR();
+builder.Services.AddHostedService<SimuladorTuckerBackgroundService>();
 
 // Autenticación integrada de Windows
 builder.Services.AddAuthentication(NegotiateDefaults.AuthenticationScheme)
@@ -87,27 +93,7 @@ if (!app.Environment.IsDevelopment())
 app.UseStaticFiles();
 
 app.UseRouting();
-// =============================================================
-// MOCK DE IDENTIDAD PARA PRUEBAS (Hardcode temporal)
-// =============================================================
-/*app.Use(async (context, next) =>
-{
-    // Cambia el CWID aquí para probar distintos escenarios:
-    // Ejemplos: "operador_prueba", "usuario_consulta", o un CWID de un operador
-    string cwidSimulado = "darienedwin.jimenez"; // Cambia este valor según el usuario que quieras simular
-//yaracer1
-    var claims = new[]
-    {
-        new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Name, cwidSimulado),
-        new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, cwidSimulado)
-    };
 
-    var identity = new System.Security.Claims.ClaimsIdentity(claims, "PruebaMock");
-    context.User = new System.Security.Claims.ClaimsPrincipal(identity);
-
-    await next();
-});
-*/
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -116,15 +102,14 @@ app.UseAuthorization();
 // =============================================================
 app.Use(async (context, next) =>
 {
-    // Solo auditar accesos a páginas principales (ignorar estáticos, css, js, api polling)
+    // Solo auditar accesos a páginas principales (ignorar estáticos, css, js, api polling y sockets)
     var path = context.Request.Path.Value?.ToLower() ?? "";
     bool esRutaVista = path == "" || path == "/" || path.StartsWith("/home") || path.StartsWith("/recetas") || path.StartsWith("/logs");
-    bool esLlamadaApiOEstatal = path.Contains(".") || path.Contains("obtener") || path.Contains("revalidar");
+    bool esLlamadaApiOEstatal = path.Contains(".") || path.Contains("obtener") || path.Contains("revalidar") || path.StartsWith("/telemetriahub");
 
     if (esRutaVista && !esLlamadaApiOEstatal && context.User?.Identity?.IsAuthenticated == true)
     {
         string cwid = context.User.Identity.Name ?? "Desconocido";
-        // cwid = "david.galvan";
         var log = context.RequestServices.GetService<Logger>();
 
         log?.Registrar(
@@ -137,9 +122,12 @@ app.Use(async (context, next) =>
     await next();
 });
 
+// Endpoints
+app.MapHub<TelemetriaHub>("/telemetriaHub");
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
+
 using (var scope = app.Services.CreateScope())
 {
     var repoEmpleados = scope.ServiceProvider.GetRequiredService<RepositorioEmpleados>();

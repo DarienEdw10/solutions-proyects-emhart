@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "q5UiHiBn2xg=",
+  "dgSpecHash": "bO2NWNHq0Tc=",
   "success": true,
-  "projectFilePath": "C:\\Users\\darijim1\\Documents\\enhartt\\Enhartt.Domain\\Enhartt.Domain.csproj",
+  "projectFilePath": "C:\\Users\\darijim1\\Desktop\\Respaldo  del proyecto con conexion a sqlserver\\Enhartt.Domain\\Enhartt.Domain.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\darijim1\\.nuget\\packages\\azure.core\\1.25.0\\azure.core.1.25.0.nupkg.sha512",
     "C:\\Users\\darijim1\\.nuget\\packages\\azure.identity\\1.7.0\\azure.identity.1.7.0.nupkg.sha512",

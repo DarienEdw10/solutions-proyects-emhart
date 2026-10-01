@@ -412,6 +412,7 @@ function inicializarGrafica() {
     const ctx = document.getElementById('graficaControl')?.getContext('2d');
     if (!ctx) return;
 
+    // Se asigna tanto a la variable local como al objeto global window
     chartSPC = new Chart(ctx, {
         type: 'line',
         data: {
@@ -470,10 +471,19 @@ function inicializarGrafica() {
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { position: 'top' } },
-            scales: { y: { beginAtZero: false } }
+            animation: {
+                duration: 350 // Transición suave al entrar cada disparo
+            },
+            plugins: { 
+                legend: { position: 'top' } 
+            },
+            scales: { 
+                y: { beginAtZero: false } 
+            }
         }
     });
+
+    window.chartSPC = chartSPC; // Exposición para SignalR
 }
 
 function abrirModalDetalle(r) {

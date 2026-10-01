@@ -232,12 +232,53 @@ public class HomeController : Controller
             return StatusCode(500, new { success = false, message = ex.Message });
         }
     }
+[HttpGet]
+public async Task<IActionResult> ObtenerPrediccionDeriva(string? idMaquina, int salida = 2, string parametro = "VolArc")
+{
+    try
+    {
+        // Si no seleccionaron nada o viene vacío, usamos '1' por defecto
+        string maquinaTarget = string.IsNullOrWhiteSpace(idMaquina) ? "1" : idMaquina.Trim();
 
-    private static string? NormalizarEstatus(string? estatus)
+        var resultado = await repository.ObtenerPrediccionDerivaAsync(maquinaTarget, salida, parametro);
+
+        if (resultado == null)
+        {
+            return Json(new
+            {
+                diagnostico = "Sin datos de deriva suficientes",
+                pendiente_m = 0.0,
+                interseccion_b = 0.0,
+                ultimoValorRegistrado = 0.0,
+                lsL_Receta = 0.0,
+                usL_Receta = 0.0,
+                disparosRestantesParaFalla = 9999
+            });
+        }
+
+        return Json(resultado);
+    }
+    catch (Exception ex)
+    {
+        return StatusCode(500, new { success = false, message = $"Error en predicción SQL: {ex.Message}" });
+    }
+}    private static string? NormalizarEstatus(string? estatus)
     {
         if (string.IsNullOrWhiteSpace(estatus)) return null;
         if (estatus.Contains("OK") && !estatus.Contains("NOK")) return "OK";
         if (estatus.Contains("NOK")) return "NOK";
         return estatus.Trim();
     }
+    [HttpPost]
+public IActionResult AlternarSimulador([FromBody] bool activar)
+{
+    Enhartt.Web.Services.SimuladorTuckerBackgroundService.SimulacionActiva = activar;
+    return Json(new { success = true, estado = activar });
+}
+
+[HttpGet]
+public IActionResult EstadoSimulador()
+{
+    return Json(new { activo = Enhartt.Web.Services.SimuladorTuckerBackgroundService.SimulacionActiva });
+}
 }

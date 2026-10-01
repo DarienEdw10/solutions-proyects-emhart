@@ -1,3 +1,6 @@
+using System.Data;
+using Microsoft.Data.SqlClient; // Asegúrate de tener este using arriba
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Enhartt.Domain.Data;
 using Enhartt.Domain.Models;
@@ -12,6 +15,7 @@ namespace Enhartt.Domain.Repositories
         {
             _context = context;
         }
+
         public async Task<int> ObtenerNivelUsuarioPorCWIDAsync(string cwid)
         {
             if (string.IsNullOrWhiteSpace(cwid)) return 0;
@@ -322,7 +326,6 @@ namespace Enhartt.Domain.Repositories
 
             string cwidLimpio = cwid.Trim();
 
-            // Mapeo formal del Rol/Descripción según el Nivel
             string rolDescripcion = nivel switch
             {
                 >= 30 => "SuperAdmin",
@@ -353,6 +356,7 @@ namespace Enhartt.Domain.Repositories
 
             await _context.SaveChangesAsync();
         }
+
         // =============================================================
         // REVALIDACIÓN DE CALIDAD
         // =============================================================
@@ -462,6 +466,91 @@ namespace Enhartt.Domain.Repositories
 
             await _context.SaveChangesAsync();
             return (totalProcesados, cambiaronOk, cambiaronNok);
+        }
+
+        // =============================================================
+        // ANÁLISIS PREDICTIVO (SQL Server / Stored Procedure)
+        // =============================================================
+        public async Task<ResultadoPrediccionDto?> ObtenerPrediccionDerivaAsync(
+           string idMaquina,
+           int salida,
+           string parametro,
+           int ventanaDisparos = 50)
+        {
+            try
+            {
+                var connection = _context.Database.GetDbConnection();
+                bool estabaCerrada = connection.State != ConnectionState.Open;
+
+                if (estabaCerrada)
+                {
+                    await _context.Database.OpenConnectionAsync();
+                }
+
+                try
+                {
+                    await using var command = connection.CreateCommand();
+                    // Invocación estándar con CommandType.Text compatible universalmente
+                    command.CommandText = "EXEC [emhart].[sp_PredecirDerivaParametro] @IdMaquina, @Salida, @ParametroEvaluado, @VentanaDisparos";
+                    command.CommandType = CommandType.Text;
+
+                    var pId = command.CreateParameter();
+                    pId.ParameterName = "@IdMaquina";
+                    pId.Value = string.IsNullOrWhiteSpace(idMaquina) ? "1" : idMaquina.Trim();
+                    command.Parameters.Add(pId);
+
+                    var pSalida = command.CreateParameter();
+                    pSalida.ParameterName = "@Salida";
+                    pSalida.Value = salida;
+                    command.Parameters.Add(pSalida);
+
+                    var pParam = command.CreateParameter();
+                    pParam.ParameterName = "@ParametroEvaluado";
+                    pParam.Value = string.IsNullOrWhiteSpace(parametro) ? "VolArc" : parametro.Trim();
+                    command.Parameters.Add(pParam);
+
+                    var pVentana = command.CreateParameter();
+                    pVentana.ParameterName = "@VentanaDisparos";
+                    pVentana.Value = ventanaDisparos;
+                    command.Parameters.Add(pVentana);
+
+                    await using var reader = await command.ExecuteReaderAsync();
+
+                    if (await reader.ReadAsync())
+                    {
+                        return new ResultadoPrediccionDto
+                        {
+                            Diagnostico = reader["Diagnostico"] != DBNull.Value
+                                ? reader["Diagnostico"].ToString() ?? "ESTABLE" : "ESTABLE",
+                            Pendiente_m = reader["Pendiente_m"] != DBNull.Value
+                                ? Convert.ToDouble(reader["Pendiente_m"]) : 0.0,
+                            Interseccion_b = reader["Interseccion_b"] != DBNull.Value
+                                ? Convert.ToDouble(reader["Interseccion_b"]) : 0.0,
+                            UltimoValorRegistrado = reader["UltimoValorRegistrado"] != DBNull.Value
+                                ? Convert.ToDouble(reader["UltimoValorRegistrado"]) : 0.0,
+                            LSL_Receta = reader["LSL_Receta"] != DBNull.Value
+                                ? Convert.ToDouble(reader["LSL_Receta"]) : 0.0,
+                            USL_Receta = reader["USL_Receta"] != DBNull.Value
+                                ? Convert.ToDouble(reader["USL_Receta"]) : 0.0,
+                            DisparosRestantesParaFalla = reader["DisparosRestantesParaFalla"] != DBNull.Value
+                                ? Convert.ToInt32(reader["DisparosRestantesParaFalla"]) : 9999
+                        };
+                    }
+
+                    return null;
+                }
+                finally
+                {
+                    if (estabaCerrada)
+                    {
+                        await _context.Database.CloseConnectionAsync();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException($"Falla en SP [emhart].[sp_PredecirDerivaParametro]: {ex.Message}", ex);
+            }
         }
     }
 }
