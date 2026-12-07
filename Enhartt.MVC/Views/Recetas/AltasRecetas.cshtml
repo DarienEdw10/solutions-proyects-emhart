@@ -402,19 +402,19 @@
                                         }
                                     });
 
-                                    function mostrarToast(mensaje, tipo = "success") {
-                                        let container = document.getElementById('toastContainerWrapper');
-                                        if (!container) {
-                                            container = document.createElement('div');
-                                            container.id = 'toastContainerWrapper';
-                                            container.className = 'toast-container position-fixed bottom-0 end-0 p-3';
-                                            document.body.appendChild(container);
-                                        }
-                                        const toastId = 'toast_' + Date.now();
-                                        const bgClass = tipo === 'success' ? 'bg-success text-white' : (tipo === 'warning' ? 'bg-warning text-dark' : 'bg-danger text-white');
-                                        const toastHtml = `<div id="${toastId}" class="toast align-items-center ${bgClass} border-0 shadow" role="alert"><div class="d-flex"><div class="toast-body">${mensaje}</div><button type="button" class="btn-close ${tipo === 'warning' ? '' : 'btn-close-white'} me-2 m-auto" data-bs-dismiss="toast"></button></div></div>`;
-                                        container.insertAdjacentHTML('beforeend', toastHtml);
-                                        new bootstrap.Toast(document.getElementById(toastId), { delay: 3500 }).show();
-                                    }
-                                </script>
-                            }
+        function mostrarToast(mensaje, tipo = "success") {
+            let container = document.getElementById('toastContainerWrapper');
+            if (!container) {
+                container = document.createElement('div');
+                container.id = 'toastContainerWrapper';
+                container.className = 'toast-container position-fixed bottom-0 end-0 p-3';
+                document.body.appendChild(container);
+            }
+            const toastId = 'toast_' + Date.now();
+            const bgClass = tipo === 'success' ? 'bg-success text-white' : (tipo === 'warning' ? 'bg-warning text-dark' : 'bg-danger text-white');
+            const toastHtml = `<div id="${toastId}" class="toast align-items-center ${bgClass} border-0 shadow" role="alert"><div class="d-flex"><div class="toast-body">${mensaje}</div><button type="button" class="btn-close ${tipo === 'warning' ? '' : 'btn-close-white'} me-2 m-auto" data-bs-dismiss="toast"></button></div></div>`;
+            container.insertAdjacentHTML('beforeend', toastHtml);
+            new bootstrap.Toast(document.getElementById(toastId), { delay: 3500 }).show();
+        }
+    </script>
+}
