@@ -1,0 +1,20 @@
+2026-11-19 08:12:27,618 [INFO] [CONFIG] Archivo 'config.json' no existía. Creado con parámetros por defecto.
+2026-11-19 08:12:27,619 [INFO] Iniciando monitoreo activo para: CELDA-01
+2026-11-19 08:12:27,640 [INFO] [PUERTO] Utilizando primer puerto activo encontrado: COM3 (Intel(R) Active Management Technology - SOL (COM3))
+2026-11-19 08:12:27,677 [INFO] [OK] Puerto serie COM3 enlazado correctamente.
+2026-11-19 08:12:27,688 [INFO] [BD] Conexión establecida de forma exitosa.
+2026-11-19 08:12:27,691 [INFO] [BD] Tolerancias ACTIVAS cargadas correctamente para: CELDA-01
+2026-11-19 08:12:27,693 [INFO] [MONITOREO] Mapeando contadores actuales de la máquina (Purga de buffer)...
+2026-11-19 08:12:32,771 [INFO] [MONITOREO] Sincronización lista. Estado inicial en caliente: {}
+2026-11-19 08:12:32,771 [INFO] --> Esperando NUEVOS disparos reales del robot...
+2026-11-19 08:13:05,020 [INFO] [INFO] Monitoreo detenido manualmente por el usuario.
+2026-11-19 10:42:33,570 [INFO] [CONFIG] Configuración cargada desde 'config.json' (Máquina: CELDA-01)
+2026-11-19 10:42:33,570 [INFO] Iniciando monitoreo activo para: CELDA-01
+2026-11-19 10:42:33,570 [INFO] [PUERTO] Utilizando primer puerto activo encontrado: COM3 (Intel(R) Active Management Technology - SOL (COM3))
+2026-11-19 10:42:33,625 [INFO] [OK] Puerto serie COM3 enlazado correctamente.
+2026-11-19 10:42:33,625 [INFO] [BD] Conexión establecida de forma exitosa.
+2026-11-19 10:42:33,625 [INFO] [BD] Tolerancias ACTIVAS cargadas correctamente para: CELDA-01
+2026-11-19 10:42:33,625 [INFO] [MONITOREO] Mapeando contadores actuales de la máquina (Purga de buffer)...
+2026-11-19 10:42:38,685 [INFO] [MONITOREO] Sincronización lista. Estado inicial en caliente: {}
+2026-11-19 10:42:38,685 [INFO] --> Esperando NUEVOS disparos reales del robot...
+2026-11-19 10:45:43,727 [INFO] [INFO] Monitoreo detenido manualmente por el usuario.

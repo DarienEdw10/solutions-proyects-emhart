@@ -9,7 +9,7 @@ namespace Enhartt.Domain.Data
 
         public DbSet<Parametro> Parametros { get; set; }
         public DbSet<Maquina> Maquinas { get; set; }
-        public DbSet<Receta> Receta { get; set; }//quite una s
+        public DbSet<Receta> Receta { get; set; }
         public DbSet<Usuario> Usuarios { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)

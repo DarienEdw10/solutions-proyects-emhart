@@ -65,7 +65,7 @@ builder.Services.AddScoped<IRepository, Repository>();
 builder.Services.AddScoped<EnharttService>();
 builder.Services.AddHttpContextAccessor();
 
-// *** REGISTRO DE SIGNALR Y SERVICIO EN SEGUNDO PLANO (SIMULADOR) ***
+//  REGISTRO DE SIGNALR Y SERVICIO EN SEGUNDO PLANO 
 builder.Services.AddSignalR();
 builder.Services.AddHostedService<SimuladorTuckerBackgroundService>();
 
@@ -91,9 +91,7 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseStaticFiles();
-
 app.UseRouting();
-
 app.UseAuthentication();
 app.UseAuthorization();
 

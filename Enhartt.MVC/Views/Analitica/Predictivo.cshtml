@@ -1,0 +1,371 @@
+@model Enhartt.MVC.Models.ViewModels.PredictivoViewModel
+@{
+    ViewData["Title"] = "Análisis Predictivo y Mantenimiento Preventivo";
+    var primeraClave = Model.SeriesProyeccion.Keys.FirstOrDefault() ?? "";
+}
+
+<div class="container-fluid py-3">
+    <!-- Encabezado y Navegación de Submódulos Analíticos -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h4 class="mb-0 fw-bold">Análisis Predictivo de Deriva y Desgaste (Mantenimiento Preventivo)</h4>
+            <small class="text-muted">Proyección por regresión lineal sobre variables eléctricas Tucker antes de cruzar
+                tolerancias de receta</small>
+            </div>
+            <div class="btn-group btn-group-sm shadow-sm" role="group">
+                <a asp-action="Index" class="btn btn-outline-primary">
+                    <i class="bi bi-sliders me-1"></i>Comparativa SPC
+                </a>
+                <a asp-action="Gerencial" class="btn btn-outline-primary">
+                    <i class="bi bi-bar-chart-line-fill me-1"></i>Tablero Gerencial
+                </a>
+                <a asp-action="Predictivo" class="btn btn-primary active">
+                    <i class="bi bi-graph-up-arrow me-1"></i>Análisis Predictivo
+                </a>
+            </div>
+        </div>
+
+        <!-- 3 Tarjetas Interactivas de Estado Predictivo (Filtran la tabla al hacer clic) -->
+        <div class="row g-3 mb-4">
+            <div class="col-md-4">
+                <div class="card shadow-sm border-start border-4 border-danger h-100 tarjeta-filtro" id="card-RIESGO"
+                     role="button" onclick="filtrarPorRiesgo('RIESGO')"
+                     title="Clic para filtrar salidas en Riesgo Inminente">
+                    <div class="card-body d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="text-muted small fw-semibold text-uppercase">Riesgo Inminente (&lt; 50 disparos)
+                            </div>
+                            <div class="fs-2 fw-bold text-danger">@Model.SalidasRiesgoInminente</div>
+                            <small class="text-muted">Clic para filtrar este grupo</small>
+                        </div>
+                        <i class="bi bi-exclamation-octagon-fill text-danger fs-1 opacity-75"></i>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card shadow-sm border-start border-4 border-warning h-100 tarjeta-filtro" id="card-ADVERTENCIA"
+                     role="button" onclick="filtrarPorRiesgo('ADVERTENCIA')"
+                     title="Clic para filtrar salidas con Deriva Moderada">
+                    <div class="card-body d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="text-muted small fw-semibold text-uppercase">Deriva Moderada (50 – 200 disparos)
+                            </div>
+                            <div class="fs-2 fw-bold text-warning">@Model.SalidasDerivaModerada</div>
+                            <small class="text-muted">Clic para filtrar este grupo</small>
+                        </div>
+                        <i class="bi bi-activity text-warning fs-1 opacity-75"></i>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card shadow-sm border-start border-4 border-success h-100 tarjeta-filtro" id="card-ESTABLE"
+                     role="button" onclick="filtrarPorRiesgo('ESTABLE')" title="Clic para filtrar salidas Estables">
+                    <div class="card-body d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="text-muted small fw-semibold text-uppercase">Operación Estable</div>
+                            <div class="fs-2 fw-bold text-success">@Model.SalidasEstables</div>
+                            <small class="text-muted">Clic para filtrar este grupo</small>
+                        </div>
+                        <i class="bi bi-shield-check text-success fs-1 opacity-75"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Gráfica Interactiva de Proyección Lineal contra Límites de Receta -->
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span class="fw-bold" id="tituloGraficaPredictiva">
+                    <i class="bi bi-graph-up text-primary me-2"></i>Proyección de Tendencia vs. Límites de Control
+                </span>
+                <div class="d-flex align-items-center gap-2">
+                    <label class="small fw-semibold mb-0">Filtrar / Graficar Salida:</label>
+                    <select id="selectorSeriePredictiva" class="form-select form-select-sm" style="width: auto;"
+                            onchange="alCambiarSelector(this.value)">
+                        <option value="TODAS" selected>Todas las salidas (Gráfica:
+                            @Model.SeriesProyeccion.Values.FirstOrDefault()?.Titulo)</option>
+                            @foreach (var kvp in Model.SeriesProyeccion)
+                            {
+                                <option value="@kvp.Key">@kvp.Value.Titulo</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="card-body" style="height: 320px;">
+                    <canvas id="chartPredictivo"></canvas>
+                </div>
+            </div>
+
+            <!-- Tabla Priorizada de Mantenimiento Preventivo -->
+            <div class="card shadow-sm">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <span class="fw-bold">
+                        <i class="bi bi-wrench-adjustable-circle-fill text-primary me-2"></i>Plan Priorizado de Intervención
+                        Preventiva
+                    </span>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-secondary-subtle text-dark" id="badgeFiltroTabla">Mostrando todas
+                            (@Model.Evaluaciones.Count)</span>
+                            <button type="button" id="btnLimpiarFiltro" class="btn btn-outline-secondary btn-sm py-0 d-none"
+                                    onclick="restablecerFiltrosPredictivo()">
+                                Mostrar todas
+                            </button>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 small" id="tablaPredictivo">
+                            <thead class="table-light text-center">
+                                <tr>
+                                    <th class="text-start">Celda / Equipo</th>
+                                    <th>Salida</th>
+                                    <th>Variable</th>
+                                    <th>Valor Actual</th>
+                                    <th>Banda Receta (LSL – USL)</th>
+                                    <th>Pendiente (m / disparo)</th>
+                                    <th>Vida Útil Estimada</th>
+                                    <th>Estatus</th>
+                                    <th>Anomalía IA (7 Vars)</th>
+                                    <th class="text-start">Acción Preventiva Sugerida</th>
+                                    <th>Gráfica</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in Model.Evaluaciones)
+                                {
+                                    var badge = item.NivelRiesgo == "RIESGO" ? "bg-danger"
+                                              : item.NivelRiesgo == "ADVERTENCIA" ? "bg-warning text-dark"
+                                              : "bg-success";
+                                    var textoRiesgo = item.NivelRiesgo == "RIESGO" ? "RIESGO INMINENTE"
+                                                    : item.NivelRiesgo == "ADVERTENCIA" ? "DERIVA MODERADA"
+                                                    : "ESTABLE";
+
+                                    <tr data-clave="@item.ClaveSerie" data-riesgo="@item.NivelRiesgo">
+                                        <td class="fw-bold">@item.Equipo</td>
+                                        <td class="text-center">Salida @item.Salida</td>
+                                        <td class="text-center">@item.ParametroMonitoreado</td>
+                                        <td class="text-center fw-bold">@item.ValorActual.ToString("0.0") V</td>
+                                        <td class="text-center text-muted">@item.Lsl.ToString("0.0") – @item.Usl.ToString("0.0") V</td>
+                                        <td class="text-center font-monospace">
+                                            @(item.PendientePorDisparo >= 0 ? "+" : "")@item.PendientePorDisparo.ToString("0.000") V
+                                        </td>
+                                        <td class="text-center fw-bold">
+                                            @(item.DisparosRestantesEstimados.HasValue ? $"~{item.DisparosRestantesEstimados} disparos"
+                                        : "Sin límite cercano")
+                                        </td>
+                                        <td class="text-center">
+                                            <span class="badge @badge">@textoRiesgo</span>
+                                        </td>
+                                        <td class="text-center" title="@item.DiagnosticoIa">
+                                            @if (item.PuntajeAnomaliaIa.HasValue)
+                                            {
+                                                var badgeIa = item.EsAnomaliaIa ? "bg-danger"
+                                                            : item.PuntajeAnomaliaIa >= 45.0 ? "bg-warning text-dark"
+                                                            : "bg-info text-dark";
+                                                var fechaIaTexto = item.FechaEvaluacionIa?.ToString("dd/MM/yyyy HH:mm") ?? "-";
+
+                                                <button type="button" class="btn btn-link p-0 text-decoration-none"
+                                                        data-titulo="@item.Equipo — Salida @item.Salida" data-diagnostico="@item.DiagnosticoIa"
+                                                        data-fecha="@fechaIaTexto" data-alerta="@(item.EsAnomaliaIa ? "true" : "false")"
+                                                        onclick="mostrarDetalleIa(this)">
+                                                    <span class="badge @badgeIa">
+                                                        <i class="bi bi-cpu me-1"></i>@item.PuntajeAnomaliaIa.Value.ToString("0.0")%
+                                                        (@item.VariableAnomalaIa)
+                                                    </span>
+                                                </button>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted small">Sin modelo</span>
+                                            }
+                                        </td>
+                                        <td>@item.AccionRecomendada</td>
+                                        <td class="text-center">
+                                            @if (Model.SeriesProyeccion.ContainsKey(item.ClaveSerie))
+                                            {
+                                                <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2"
+                                                        onclick="seleccionarYVerSerie('@item.ClaveSerie')">
+                                                    <i class="bi bi-eye"></i> Ver
+                                                </button>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">-</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            @section Scripts {
+                <script>
+                    const seriesDict = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.SeriesProyeccion));
+                    const primeraClaveDefault = '@primeraClave';
+                    let chartPred = null;
+                    let riesgoActivo = null;
+
+                    function actualizarEstadoTabla(filtroClave, filtroRiesgo) {
+                        const filas = document.querySelectorAll('#tablaPredictivo tbody tr');
+                        let visibles = 0;
+
+                        filas.forEach(tr => {
+                            const claveFila = tr.getAttribute('data-clave');
+                            const riesgoFila = tr.getAttribute('data-riesgo');
+
+                            const coincideClave = !filtroClave || filtroClave === 'TODAS' || claveFila === filtroClave;
+                            const coincideRiesgo = !filtroRiesgo || riesgoFila === filtroRiesgo;
+
+                            if (coincideClave && coincideRiesgo) {
+                                tr.classList.remove('d-none');
+                                tr.classList.toggle('table-primary', filtroClave && filtroClave !== 'TODAS');
+                                visibles++;
+                            } else {
+                                tr.classList.add('d-none');
+                                tr.classList.remove('table-primary');
+                            }
+                        });
+
+                        document.getElementById('badgeFiltroTabla').textContent = `Mostrando ${visibles} de ${filas.length}`;
+                        const hayFiltro = (filtroClave && filtroClave !== 'TODAS') || filtroRiesgo;
+                        document.getElementById('btnLimpiarFiltro').classList.toggle('d-none', !hayFiltro);
+
+                        // Resaltar tarjeta activa
+                        document.querySelectorAll('.tarjeta-filtro').forEach(c => c.classList.remove('bg-light', 'shadow'));
+                        if (filtroRiesgo) {
+                            document.getElementById(`card-${filtroRiesgo}`)?.classList.add('bg-light', 'shadow');
+                        }
+                    }
+
+                    function filtrarPorRiesgo(nivel) {
+                        riesgoActivo = (riesgoActivo === nivel) ? null : nivel;
+                        document.getElementById('selectorSeriePredictiva').value = 'TODAS';
+                        actualizarEstadoTabla('TODAS', riesgoActivo);
+
+                        // Graficar la primera salida visible que coincida con ese nivel de riesgo
+                        const primeraFilaVisible = document.querySelector('#tablaPredictivo tbody tr:not(.d-none)');
+                        if (primeraFilaVisible) {
+                            const clave = primeraFilaVisible.getAttribute('data-clave');
+                            if (seriesDict[clave]) renderizarProyeccion(clave);
+                        }
+                    }
+
+                    function alCambiarSelector(valor) {
+                        riesgoActivo = null;
+                        if (valor === 'TODAS') {
+                            actualizarEstadoTabla('TODAS', null);
+                            renderizarProyeccion(primeraClaveDefault);
+                        } else {
+                            actualizarEstadoTabla(valor, null);
+                            renderizarProyeccion(valor);
+                        }
+                    }
+
+                    function seleccionarYVerSerie(clave) {
+                        riesgoActivo = null;
+                        const select = document.getElementById('selectorSeriePredictiva');
+                        if (select) select.value = clave;
+                        actualizarEstadoTabla(clave, null);
+                        renderizarProyeccion(clave);
+                        window.scrollTo({ top: 140, behavior: 'smooth' });
+                    }
+
+                    function restablecerFiltrosPredictivo() {
+                        riesgoActivo = null;
+                        document.getElementById('selectorSeriePredictiva').value = 'TODAS';
+                        actualizarEstadoTabla('TODAS', null);
+                        renderizarProyeccion(primeraClaveDefault);
+                    }
+
+                    function renderizarProyeccion(clave) {
+                        const serie = seriesDict[clave];
+                        if (!serie) return;
+
+                        document.getElementById('tituloGraficaPredictiva').innerHTML =
+                            `<i class="bi bi-graph-up text-primary me-2"></i>${serie.Titulo}`;
+
+                        const n = serie.Etiquetas.length;
+                        const lineaUsl = Array(n).fill(serie.Usl);
+                        const lineaLsl = Array(n).fill(serie.Lsl);
+
+                        const ctx = document.getElementById('chartPredictivo').getContext('2d');
+                        if (chartPred) chartPred.destroy();
+
+                        chartPred = new Chart(ctx, {
+                            type: 'line',
+                            data: {
+                                labels: serie.Etiquetas,
+                                datasets: [
+                                    {
+                                        label: `Límite Superior USL (${serie.Usl} ${serie.Unidad})`,
+                                        data: lineaUsl,
+                                        borderColor: '#dc3545',
+                                        borderDash: [6, 4],
+                                        borderWidth: 2,
+                                        pointRadius: 0,
+                                        fill: false
+                                    },
+                                    {
+                                        label: `Telemetría Real (${serie.Unidad})`,
+                                        data: serie.ValoresReales,
+                                        borderColor: '#0d6efd',
+                                        backgroundColor: '#0d6efd',
+                                        borderWidth: 2.5,
+                                        tension: 0.2,
+                                        pointRadius: 4
+                                    },
+                                    {
+                                        label: `Proyección Lineal (${serie.Unidad})`,
+                                        data: serie.ValoresProyectados,
+                                        borderColor: '#fd7e14',
+                                        backgroundColor: '#fd7e14',
+                                        borderDash: [5, 5],
+                                        borderWidth: 2.5,
+                                        tension: 0,
+                                        pointRadius: 4
+                                    },
+                                    {
+                                        label: `Límite Inferior LSL (${serie.Lsl} ${serie.Unidad})`,
+                                        data: lineaLsl,
+                                        borderColor: '#6c757d',
+                                        borderDash: [6, 4],
+                                        borderWidth: 2,
+                                        pointRadius: 0,
+                                        fill: false
+                                    }
+                                ]
+                            },
+                            options: {
+                                responsive: true,
+                                maintainAspectRatio: false,
+                                scales: {
+                                    x: { title: { display: true, text: 'Horizonte de Disparos (Relativo al disparo actual)' } },
+                                    y: { title: { display: true, text: `Voltaje de Arco (${serie.Unidad})` } }
+                                }
+                            }
+                        });
+                    }
+                    function mostrarDetalleIa(btn) {
+                        const titulo = btn.dataset.titulo;
+                        const diagnostico = btn.dataset.diagnostico;
+                        const fechaEval = btn.dataset.fecha;
+                        const esAlerta = btn.dataset.alerta === 'true';
+
+                        Swal.fire({
+                            title: titulo,
+                            html: `<p class="mb-2">${diagnostico}</p>
+                               <small class="text-muted">Última evaluación Isolation Forest: <strong>${fechaEval}</strong></small>`,
+                            icon: esAlerta ? 'warning' : 'info',
+                            confirmButtonText: 'Entendido',
+                            confirmButtonColor: '#0f4c81'
+                        });
+                    }
+
+                    document.addEventListener('DOMContentLoaded', () => {
+                        renderizarProyeccion(primeraClaveDefault);
+                        actualizarEstadoTabla('TODAS', null);
+                    });
+                </script>
+            }

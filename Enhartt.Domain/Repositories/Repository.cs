@@ -1,5 +1,5 @@
 using System.Data;
-using Microsoft.Data.SqlClient; // Asegúrate de tener este using arriba
+using Microsoft.Data.SqlClient; 
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Enhartt.Domain.Data;

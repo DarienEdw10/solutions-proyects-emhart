@@ -67,6 +67,10 @@
 
         bool esSistemas = (nivelUsuario >= 30);
         bool puedeVerRecetas = (nivelUsuario >= 20);
+
+        string currentController = ViewContext.RouteData.Values["Controller"]?.ToString() ?? "";
+        string currentAction = ViewContext.RouteData.Values["Action"]?.ToString() ?? "";
+        bool esAnalitica = string.Equals(currentController, "Analitica", StringComparison.OrdinalIgnoreCase);
     }
 
     <!-- Navbar Principal -->
@@ -90,8 +94,7 @@
                               title="CWID: @cwid">
                             <i class="bi bi-person-circle text-primary me-2 fs-6"></i>
                             <span class="font-monospace fw-bold">
-                                @if (existeEnCorporativo && !string.Equals(nombreAMostrar, cwid,
-                            StringComparison.OrdinalIgnoreCase))
+                                @if (existeEnCorporativo && !string.Equals(nombreAMostrar, cwid, StringComparison.OrdinalIgnoreCase))
                                 {
                                     @($"{nombreAMostrar} ({cwid})")
                                 }
@@ -105,28 +108,57 @@
 
                     <!-- 1. Vista Principal (Nivel >= 10 o autenticado) -->
                     <a asp-controller="Home" asp-action="Index"
-                       class="btn btn-outline-light btn-sm @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Home" ? "active" : "")">
+                       class="btn btn-outline-light btn-sm @(currentController == "Home" ? "active" : "")">
                         <i class="bi bi-speedometer2 me-1"></i>Principal
                     </a>
+
+                    <!-- 1.5 Menú Desplegable de Analítica SPC, Gerencial y Predictivo -->
+                    <div class="dropdown">
+                        <button class="btn btn-outline-light btn-sm dropdown-toggle @(esAnalitica ? "active" : "")"
+                                type="button" id="dropdownAnalitica" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-bar-chart-line-fill me-1"></i>Analítica SPC
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-dark dropdown-menu-end shadow" aria-labelledby="dropdownAnalitica">
+                            <li>
+                                <a class="dropdown-item @(esAnalitica && currentAction == "Index" ? "active" : "")"
+                                   asp-controller="Analitica" asp-action="Index">
+                                    <i class="bi bi-sliders me-2"></i>Comparativa Multi-Celda
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item @(esAnalitica && currentAction == "Gerencial" ? "active" : "")"
+                                   asp-controller="Analitica" asp-action="Gerencial">
+                                    <i class="bi bi-people-fill me-2"></i>Tablero Gerencial (Turnos / Pareto)
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item @(esAnalitica && currentAction == "Predictivo" ? "active" : "")"
+                                   asp-controller="Analitica" asp-action="Predictivo">
+                                    <i class="bi bi-graph-up-arrow me-2"></i>Análisis Predictivo (Desgaste)
+                                </a>
+                            </li>
+                        </ul>
+                    </div>
 
                     <!-- 2. Recetas y Altas (Nivel >= 20) -->
                     @if (puedeVerRecetas)
                     {
                         <a asp-controller="Recetas" asp-action="Index"
-                           class="btn btn-outline-light btn-sm @(ViewContext.RouteData.Values["Action"]?.ToString() == "Index" && ViewContext.RouteData.Values["Controller"]?.ToString() == "Recetas" ? "active" : "")">
+                           class="btn btn-outline-light btn-sm @(currentAction == "Index" && currentController == "Recetas" ? "active" : "")">
                             <i class="bi bi-sliders me-1"></i>Recetas
                         </a>
 
                         <a asp-controller="Recetas" asp-action="AltasRecetas"
-                           class="btn btn-outline-light btn-sm @(ViewContext.RouteData.Values["Action"]?.ToString() == "AltasRecetas" ? "active" : "")">
+                           class="btn btn-outline-light btn-sm @(currentAction == "AltasRecetas" ? "active" : "")">
                             <i class="bi bi-plus-square-fill me-1"></i>Altas Recetas
                         </a>
                     }
+
                     <!-- Módulo exclusivo Sistemas: Usuarios y Logs -->
                     @if (esSistemas)
                     {
                         <a asp-controller="Usuarios" asp-action="Index"
-                           class="btn btn-outline-info btn-sm @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Usuarios" ? "active" : "")">
+                           class="btn btn-outline-info btn-sm @(currentController == "Usuarios" ? "active" : "")">
                             <i class="bi bi-person-gear me-1"></i>Usuarios
                         </a>
                     }
@@ -135,7 +167,7 @@
                     @if (esSistemas)
                     {
                         <a asp-controller="Logs" asp-action="Index"
-                           class="btn btn-outline-warning btn-sm @(ViewContext.RouteData.Values["Controller"]?.ToString() == "Logs" ? "active" : "")">
+                           class="btn btn-outline-warning btn-sm @(currentController == "Logs" ? "active" : "")">
                             <i class="bi bi-terminal-fill me-1"></i>Logs
                         </a>
                     }
@@ -153,6 +185,7 @@
     <!-- Scripts -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>

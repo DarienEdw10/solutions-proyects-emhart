@@ -1,0 +1,267 @@
+@model Enhartt.MVC.Models.ViewModels.GerencialViewModel
+@{
+    ViewData["Title"] = "Tablero Gerencial de Planta";
+    var equiposUnicos = Model.ResumenTurnos.Select(r => r.Equipo).Distinct().ToList();
+}
+
+<div class="container-fluid py-3">
+    <!-- Encabezado y Navegación de Submódulos Analíticos -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h4 class="mb-0 fw-bold">Tablero Gerencial de Calidad </h4>
+            <small class="text-muted">Indicadores de cumplimiento, Pareto de fallas (80/20) y comportamiento </small>
+        </div>
+        <div class="btn-group btn-group-sm shadow-sm" role="group">
+            <a asp-action="Index" class="btn btn-outline-primary">
+                <i class="bi bi-sliders me-1"></i>Comparativa SPC
+            </a>
+            <a asp-action="Gerencial" class="btn btn-primary active">
+                <i class="bi bi-bar-chart-line-fill me-1"></i>Tablero Gerencial
+            </a>
+            <a asp-action="Predictivo" class="btn btn-outline-primary">
+                <i class="bi bi-graph-up-arrow me-1"></i>Análisis Predictivo
+            </a>
+        </div>
+    </div>
+
+    <!-- Filtros Ejecutivos -->
+    <form method="get" asp-action="Gerencial" class="card shadow-sm mb-4">
+        <div class="card-body py-2">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1">Turno Operativo</label>
+                    <select name="turno" class="form-select form-select-sm">
+                        <option value="TODOS" selected="@(Model.TurnoSeleccionado == "TODOS")">Todos los turnos</option>
+                        <option value="Turno 1" selected="@(Model.TurnoSeleccionado == "Turno 1")">Turno 1 (06:00 - 14:00)</option>
+                        <option value="Turno 2" selected="@(Model.TurnoSeleccionado == "Turno 2")">Turno 2 (14:00 - 22:00)</option>
+                        <option value="Turno 3" selected="@(Model.TurnoSeleccionado == "Turno 3")">Turno 3 (22:00 - 06:00)</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1">Desde</label>
+                    <input type="datetime-local" name="fechaInicio" class="form-control form-control-sm"
+                           value="@Model.FechaInicio.ToString("yyyy-MM-ddTHH:mm")" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1">Hasta</label>
+                    <input type="datetime-local" name="fechaFin" class="form-control form-control-sm"
+                           value="@Model.FechaFin.ToString("yyyy-MM-ddTHH:mm")" />
+                </div>
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm flex-grow-1">
+                        <i class="bi bi-funnel-fill me-1"></i>Actualizar Tablero
+                    </button>
+                    <a asp-action="Gerencial" class="btn btn-outline-secondary btn-sm">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </form>
+
+    <!-- 4 Tarjetas KPI Ejecutivas -->
+    <div class="row g-3 mb-4">
+        <div class="col-xl-3 col-md-6">
+            <div class="card shadow-sm border-start border-4 border-primary h-100">
+                <div class="card-body">
+                    <div class="text-muted small fw-semibold text-uppercase">Volumen Total de Disparos</div>
+                    <div class="fs-3 fw-bold text-dark my-1">@Model.TotalDisparos.ToString("N0")</div>
+                    <small class="text-muted"><i class="bi bi-check2-circle text-success me-1"></i>@Model.TotalOk.ToString("N0") piezas OK</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="card shadow-sm border-start border-4 border-success h-100">
+                <div class="card-body">
+                    <div class="text-muted small fw-semibold text-uppercase">Cumplimiento de Calidad</div>
+                    <div class="fs-3 fw-bold text-success my-1">@Model.PorcentajeCalidadGlobal%</div>
+                    <small class="text-muted">Meta de planta: ≥ 98.00%</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="card shadow-sm border-start border-4 border-danger h-100">
+                <div class="card-body">
+                    <div class="text-muted small fw-semibold text-uppercase">Rechazos Acumulados (NOK)</div>
+                    <div class="fs-3 fw-bold text-danger my-1">@Model.TotalNok.ToString("N0")</div>
+                    <small class="text-muted">Foco principal: @Model.CeldaMayorMerma</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6">
+            <div class="card shadow-sm border-start border-4 border-warning h-100">
+                <div class="card-body">
+                    <div class="text-muted small fw-semibold text-uppercase">Turno con Mayor Variabilidad</div>
+                    <div class="fs-5 fw-bold text-dark my-2">@Model.TurnoMayorIncidencia</div>
+                    <small class="text-muted">Requiere auditoría de arranque</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Fila de Gráficas Principales: Comparativa por Turno + Pareto 80/20 -->
+    <div class="row g-3 mb-4">
+        <div class="col-lg-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white fw-bold">
+                    <i class="bi bi-people-fill text-primary me-2"></i>Calidad (% OK) por Celda y Turno
+                </div>
+                <div class="card-body" style="height: 310px;">
+                    <canvas id="chartTurnos"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white fw-bold d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-exclamation-triangle-fill text-danger me-2"></i>Diagrama de Pareto — Causas de Rechazo (NOK)</span>
+                    <span class="badge bg-danger-subtle text-danger">Regla 80/20</span>
+                </div>
+                <div class="card-body" style="height: 310px;">
+                    <canvas id="chartPareto"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Gráfica Horaria y Matriz Ejecutiva -->
+    <div class="row g-3">
+        <div class="col-lg-5">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white fw-bold">
+                    <i class="bi bi-clock-history text-warning me-2"></i>Rechazos (NOK) por Franja Horaria (24h)
+                </div>
+                <div class="card-body" style="height: 300px;">
+                    <canvas id="chartHorario"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white fw-bold">
+                    <i class="bi bi-table text-primary me-2"></i>Matriz Ejecutiva por Celda y Turno
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0 small">
+                        <thead class="table-light text-center">
+                            <tr>
+                                <th class="text-start">Celda / Equipo</th>
+                                <th>Turno</th>
+                                <th>Disparos</th>
+                                <th>OK</th>
+                                <th>NOK</th>
+                                <th>% Calidad</th>
+                                <th>Cpk Prom.</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Model.ResumenTurnos)
+                            {
+                                var badgeCpk = item.CpkPromedio >= 1.33 ? "bg-success"
+                                             : item.CpkPromedio >= 1.00 ? "bg-warning text-dark"
+                                             : "bg-danger";
+                                <tr>
+                                    <td class="fw-bold">@item.Equipo</td>
+                                    <td class="text-center">@item.Turno</td>
+                                    <td class="text-center">@item.Disparos</td>
+                                    <td class="text-center text-success fw-semibold">@item.Ok</td>
+                                    <td class="text-center text-danger fw-semibold">@item.Nok</td>
+                                    <td class="text-center fw-bold">@item.PctCalidad%</td>
+                                    <td class="text-center">
+                                        <span class="badge @badgeCpk">@item.CpkPromedio.ToString("0.00")</span>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const resumenTurnos = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.ResumenTurnos));
+        const paretoData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.ParetoFallas));
+        const horarioData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.IncidenciasHorarias));
+        const equipos = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(equiposUnicos));
+
+        // 1. Gráfica Agrupada por Turno
+        const turnosLista = ['Turno 1', 'Turno 2', 'Turno 3'];
+        const coloresTurno = ['rgba(13, 110, 253, 0.85)', 'rgba(25, 135, 84, 0.85)', 'rgba(255, 193, 7, 0.85)'];
+
+        const datasetsTurnos = turnosLista.map((t, idx) => ({
+            label: t,
+            backgroundColor: coloresTurno[idx],
+            data: equipos.map(eq => {
+                const found = resumenTurnos.find(r => r.Equipo === eq && r.Turno === t);
+                return found ? found.PctCalidad : null;
+            })
+        })).filter(ds => ds.data.some(v => v !== null));
+
+        new Chart(document.getElementById('chartTurnos'), { //AQUI LE CAMBIE EL 80 POR 50
+            type: 'bar',
+            data: { labels: equipos, datasets: datasetsTurnos },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: { y: { min: 50, max: 100, title: { display: true, text: '% Calidad OK' } } }
+            }
+        });
+
+        // 2. Diagrama de Pareto (Barras + Línea Acumulada)
+        new Chart(document.getElementById('chartPareto'), {
+            data: {
+                labels: paretoData.map(p => p.Categoria),
+                datasets: [
+                    {
+                        type: 'line',
+                        label: '% Acumulado',
+                        data: paretoData.map(p => p.PorcentajeAcumulado),
+                        borderColor: '#dc3545',
+                        backgroundColor: '#dc3545',
+                        borderWidth: 2,
+                        tension: 0.2,
+                        yAxisID: 'y1'
+                    },
+                    {
+                        type: 'bar',
+                        label: 'Cantidad Fallas NOK',
+                        data: paretoData.map(p => p.Cantidad),
+                        backgroundColor: 'rgba(15, 76, 129, 0.85)',
+                        yAxisID: 'y'
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: true, position: 'left', title: { display: true, text: 'Disparos NOK' } },
+                    y1: { min: 0, max: 100, position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: '% Acumulado' } }
+                }
+            }
+        });
+
+        // 3. Incidencias por Hora
+        new Chart(document.getElementById('chartHorario'), {
+            type: 'bar',
+            data: {
+                labels: horarioData.map(h => h.Hora),
+                datasets: [{
+                    label: 'Disparos NOK',
+                    data: horarioData.map(h => h.DisparosNok),
+                    backgroundColor: horarioData.map(h => h.DisparosNok >= 15 ? 'rgba(220, 53, 69, 0.85)' : 'rgba(108, 117, 125, 0.6)')
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true } }
+            }
+        });
+    </script>
+}

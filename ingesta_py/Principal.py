@@ -9,9 +9,9 @@ import serial
 import serial.tools.list_ports
 from conexion import ConectorSQLServer
 
-# =====================================================================
+
 # CONFIGURACIÓN DEL SISTEMA DE LOGGING
-# =====================================================================
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(message)s",
@@ -21,9 +21,9 @@ logging.basicConfig(
     ],
 )
 
-# =====================================================================
+
 # GESTIÓN DE CONFIGURACIÓN VÍA ARCHIVO JSON
-# =====================================================================
+
 ARCHIVO_CONFIG_JSON = "config.json"
 
 CONFIG_POR_DEFECTO = {
@@ -258,13 +258,13 @@ class ProcesadorTramasIndustriales:
         if ultimo_grabado is not None and sol_real <= ultimo_grabado:
             return None
 
-        # =====================================================================
+        
         # EXTRACCIÓN DINÁMICA DE PARÁMETROS SEGÚN LA CÉLDA Y SU SALIDA
-        # =====================================================================
+        
         if self.id_maquina == "CELDA-03":
-            # -----------------------------------------------------------------
+            
             # REGISTROS MÁQUINA 3 (CELDA-03)
-            # -----------------------------------------------------------------
+           
             if salida_val == 1:
                 vol_arc = round((int(valores[46]) + int(valores[47]) * 256) / 10.0, 1) if len(valores) > 47 else 20.2
                 vol_pri = round((int(valores[129]) + int(valores[130]) * 256) / 10.0, 1) if len(valores) > 130 else 25.2
@@ -292,9 +292,9 @@ class ProcesadorTramasIndustriales:
                 elevacion = 1.09
 
         else:
-            # -----------------------------------------------------------------
+           
             # REGISTROS MÁQUINA 1 (CELDA-01) - DINÁMICO
-            # -----------------------------------------------------------------
+            
             vol_pri = round((int(valores[48]) + int(valores[49]) * 256) / 10.0, 1) if len(valores) > 49 else 0
             vol_arc = round((int(valores[44]) + int(valores[45]) * 256) / 10.0, 1) if len(valores) > 45 else 0
 

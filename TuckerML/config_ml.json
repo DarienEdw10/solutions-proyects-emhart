@@ -1,0 +1,17 @@
+{
+  "sql_server": {
+    "driver": "ODBC Driver 17 for SQL Server",
+    "server": "ATKSV048\\SQLDEV",
+    "database": "Autotek.VIPTRA",
+    "trusted_connection": false,
+    "uid": "atkviptra",
+    "pwd": "oTN#8X$G"
+  },
+  "modelo": {
+    "carpeta_modelos": "modelos",
+    "min_muestras_entrenamiento": 30,
+    "ventana_entrenamiento": 1500,
+    "contaminacion": 0.03,
+    "umbral_alerta_pct": 65.0
+  }
+}

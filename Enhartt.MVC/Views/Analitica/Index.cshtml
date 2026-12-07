@@ -1,0 +1,1313 @@
+@model Enhartt.MVC.Models.ViewModels.ComparativaPaginaViewModel
+@{
+    ViewData["Title"] = "Comparativa Multi-Celda y Auditoría SPC";
+
+    // Detectar nombres de área repetidos (ej. DECKLID en CELDA-02 y CELDA-03) para distinguirlos
+    var conteoNombres = Model.Resumenes
+        .Select(r => new { r.IdMaquina, r.NombreCelda })
+        .Distinct()
+        .GroupBy(x => x.NombreCelda)
+        .ToDictionary(g => g.Key, g => g.Count());
+
+    var conteoCatalogo = Model.MaquinasDisponibles
+        .GroupBy(x => x.Value)
+        .ToDictionary(g => g.Key, g => g.Count());
+
+    string EtiquetaCelda(int idMaquina, string nombre) =>
+        conteoNombres.GetValueOrDefault(nombre, 0) > 1 ? $"{nombre} (ID {idMaquina})" : nombre;
+
+    string DictamenCpk(double? cpk) => cpk == null ? "Sin receta activa"
+        : cpk >= 1.33 ? "Proceso Capaz (Cpk ≥ 1.33)"
+        : cpk >= 1.00 ? "Capacidad Marginal (1.00 – 1.32)"
+        : "Fuera de Control (Cpk < 1.00)";
+
+    var celdasAgrupadas = Model.Resumenes
+        .GroupBy(r => new { r.IdMaquina, r.NombreCelda })
+        .OrderBy(g => g.Key.IdMaquina)
+        .ToList();
+
+    bool abrirEnPrimeraCelda = celdasAgrupadas.Count == 1;
+}
+
+<div class="container-fluid py-3">
+    <!-- Encabezado y Exportación Empresarial -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+            <h4 class="mb-0 fw-bold">Comparativa Multi-Celda y Capacidad de Proceso (SPC)</h4>
+            <small class="text-muted">Auditoría estadística por celda, salida y trazabilidad de disparos Tucker</small>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-success btn-sm shadow-sm" onclick="exportarExcelEmpresarial()">
+                <i class="bi bi-file-earmark-spreadsheet-fill me-1"></i>EXPORTAR EXCEL
+            </button>
+            <button type="button" class="btn btn-danger btn-sm shadow-sm" onclick="exportarPdfEjecutivo()">
+                <i class="bi bi-file-earmark-pdf-fill me-1"></i>EXPORTAR PDF 
+            </button>
+        </div>
+    </div>
+
+    <!-- Barra de Filtros -->
+    <form method="get" asp-action="Index" id="formFiltros" class="card shadow-sm mb-4">
+        <div class="card-body">
+            <div class="row g-2 mb-3">
+                <div class="col-12">
+                    <label class="form-label small fw-semibold d-block mb-1">
+                        Celdas a comparar <span class="text-muted fw-normal">(si no marcas ninguna, se analizan todas)</span>
+                    </label>
+                    <div class="d-flex flex-wrap gap-2">
+                        @foreach (var m in Model.MaquinasDisponibles.OrderBy(x => x.Key))
+                        {
+                            bool marcado = Model.Filtros.IdsMaquinas.Contains(m.Key);
+                            string textoBoton = conteoCatalogo.GetValueOrDefault(m.Value, 0) > 1
+                                ? $"{m.Value} (ID {m.Key})"
+                                : m.Value;
+
+                            <input type="checkbox" class="btn-check" name="IdsMaquinas" id="celda_@m.Key"
+                                   value="@m.Key" checked="@marcado" autocomplete="off">
+                            <label class="btn btn-outline-primary btn-sm" for="celda_@m.Key">
+                                <i class="bi bi-cpu me-1"></i>@textoBoton
+                            </label>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-2 align-items-end">
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold">Salida</label>
+                    <select name="Salida" id="filtroSalida" class="form-select form-select-sm">
+                        <option value="">Todas (1 a 5)</option>
+                        <option value="1" selected="@(Model.Filtros.Salida == 1)">Salida 1</option>
+                        <option value="2" selected="@(Model.Filtros.Salida == 2)">Salida 2</option>
+                        <option value="3" selected="@(Model.Filtros.Salida == 3)">Salida 3</option>
+                        <option value="4" selected="@(Model.Filtros.Salida == 4)">Salida 4</option>
+                        <option value="5" selected="@(Model.Filtros.Salida == 5)">Salida 5</option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small fw-semibold">Estatus</label>
+                    <select name="Estatus" id="filtroEstatus" class="form-select form-select-sm">
+                        <option value="TODOS" selected="@(string.IsNullOrEmpty(Model.Filtros.Estatus) || Model.Filtros.Estatus == "TODOS")">Todos</option>
+                        <option value="OK" selected="@(Model.Filtros.Estatus == "OK")">Solo OK</option>
+                        <option value="NOK" selected="@(Model.Filtros.Estatus == "NOK")">Solo NOK</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold">Desde</label>
+                    <input type="datetime-local" name="FechaInicio" id="filtroDesde" class="form-control form-control-sm"
+                           value="@Model.Filtros.FechaInicio.ToString("yyyy-MM-ddTHH:mm")" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold">Hasta</label>
+                    <input type="datetime-local" name="FechaFin" id="filtroHasta" class="form-control form-control-sm"
+                           value="@Model.Filtros.FechaFin.ToString("yyyy-MM-ddTHH:mm")" />
+                </div>
+                <div class="col-md-2 d-flex gap-1">
+                    <button type="submit" class="btn btn-primary btn-sm flex-grow-1">
+                        <i class="bi bi-funnel-fill me-1"></i>Comparar
+                    </button>
+                    <a asp-action="Index" class="btn btn-outline-secondary btn-sm" title="Restablecer filtros">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </form>
+
+    @if (!Model.Resumenes.Any())
+    {
+        <div class="alert alert-info shadow-sm">
+            <i class="bi bi-info-circle-fill me-2"></i>No se encontraron disparos registrados con los filtros seleccionados.
+        </div>
+    }
+    else
+    {
+        <!-- Módulo SPC Organizado por Pestañas (Máximo 5 tarjetas por vista) -->
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-white pt-3 pb-0">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <span class="fw-bold text-dark">
+                        <i class="bi bi-grid-3x3-gap-fill text-primary me-2"></i>Análisis de Capacidad por Celda y Salida
+                    </span>
+                    <span class="badge bg-light text-dark border">
+                        Meta industrial: Cpk ≥ 1.33 (Verde) | Marginal: 1.00–1.32 (Amarillo) | Crítico: &lt; 1.00 (Rojo)
+                    </span>
+                </div>
+
+                <ul class="nav nav-tabs card-header-tabs" id="tabsCeldas" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link @(!abrirEnPrimeraCelda ? "active" : "") fw-semibold"
+                                id="tab-resumen-btn" data-bs-toggle="tab" data-bs-target="#tab-resumen"
+                                type="button" role="tab" onclick="actualizarGraficasPorCelda('TODAS')">
+                            <i class="bi bi-table me-1"></i>Vista General (Tabla)
+                        </button>
+                    </li>
+                    @for (int i = 0; i < celdasAgrupadas.Count; i++)
+                    {
+                        var grupo = celdasAgrupadas[i];
+                        bool activa = abrirEnPrimeraCelda && i == 0;
+                        string tituloTab = EtiquetaCelda(grupo.Key.IdMaquina, grupo.Key.NombreCelda);
+
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link @(activa ? "active" : "") fw-semibold"
+                                    id="tab-celda-@grupo.Key.IdMaquina-btn"
+                                    data-bs-toggle="tab"
+                                    data-bs-target="#tab-celda-@grupo.Key.IdMaquina"
+                                    type="button" role="tab"
+                                    onclick="actualizarGraficasPorCelda('@grupo.Key.IdMaquina')">
+                                <i class="bi bi-cpu me-1"></i>@tituloTab
+                            </button>
+                        </li>
+                    }
+                </ul>
+            </div>
+
+            <div class="card-body tab-content p-3 p-md-4">
+                <!-- Pestaña 1: Tabla Ejecutiva Compacta -->
+                <div class="tab-pane fade @(!abrirEnPrimeraCelda ? "show active" : "")" id="tab-resumen" role="tabpanel">
+                    <div class="table-responsive">
+                        <table class="table table-hover table-bordered align-middle mb-0 small">
+                            <thead class="table-light text-center">
+                                <tr>
+                                    <th class="text-start">Celda / Equipo</th>
+                                    <th>Salida</th>
+                                    <th>Disparos</th>
+                                    <th>OK</th>
+                                    <th>NOK</th>
+                                    <th>% Calidad</th>
+                                    <th>Corriente (X̄ ± s)</th>
+                                    <th>Vol. Arco (X̄ ± s)</th>
+                                    <th>Receta VolArc</th>
+                                    <th>Cp</th>
+                                    <th>Cpk</th>
+                                    <th>Dictamen</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in Model.Resumenes)
+                                {
+                                    var badgeCpk = item.CpkVolArc == null ? "bg-secondary"
+                                                 : item.CpkVolArc >= 1.33 ? "bg-success"
+                                                 : item.CpkVolArc >= 1.00 ? "bg-warning text-dark"
+                                                 : "bg-danger";
+                                    <tr>
+                                        <td class="fw-bold">@EtiquetaCelda(item.IdMaquina, item.NombreCelda)</td>
+                                        <td class="text-center">Salida @item.Salida</td>
+                                        <td class="text-center fw-semibold">@item.TotalDisparos</td>
+                                        <td class="text-center text-success fw-semibold">@item.TotalOk</td>
+                                        <td class="text-center text-danger fw-semibold">@item.TotalNok</td>
+                                        <td class="text-center fw-bold">@item.PorcentajeCalidad%</td>
+                                        <td class="text-center">@item.MediaCorriente A ± @item.DesvEstCorriente</td>
+                                        <td class="text-center">@item.MediaVolArc V ± @item.DesvEstVolArc</td>
+                                        <td class="text-center text-muted">
+                                            @(item.LslVolArc.HasValue ? $"{item.LslVolArc} – {item.UslVolArc} V" : "Sin receta")
+                                        </td>
+                                        <td class="text-center">@(item.CpVolArc?.ToString("0.00") ?? "N/A")</td>
+                                        <td class="text-center">
+                                            <span class="badge @badgeCpk">@(item.CpkVolArc?.ToString("0.00") ?? "N/A")</span>
+                                        </td>
+                                        <td>@DictamenCpk(item.CpkVolArc)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Pestañas Individuales por Celda (Máximo 5 tarjetas amplias y fáciles de leer) -->
+                @for (int i = 0; i < celdasAgrupadas.Count; i++)
+                {
+                    var grupo = celdasAgrupadas[i];
+                    bool activa = abrirEnPrimeraCelda && i == 0;
+                    string tituloCelda = EtiquetaCelda(grupo.Key.IdMaquina, grupo.Key.NombreCelda);
+
+                    <div class="tab-pane fade @(activa ? "show active" : "")" id="tab-celda-@grupo.Key.IdMaquina" role="tabpanel">
+                        <div class="row g-4">
+                            @foreach (var item in grupo)
+                            {
+                                var badgeCpk = item.CpkVolArc == null ? "bg-secondary"
+                                             : item.CpkVolArc >= 1.33 ? "bg-success"
+                                             : item.CpkVolArc >= 1.00 ? "bg-warning text-dark"
+                                             : "bg-danger";
+
+                                <div class="col-xl-4 col-md-6">
+                                    <div class="card shadow-sm h-100 border-start border-4 @(item.TotalNok > 0 ? "border-warning" : "border-success")">
+                                        <div class="card-body p-3">
+                                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                                <div>
+                                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle mb-1">ID #@item.IdMaquina</span>
+                                                    <h6 class="fw-bold mb-0">@tituloCelda — Salida @item.Salida</h6>
+                                                </div>
+                                                <div class="text-end">
+                                                    <span class="badge bg-dark d-block mb-1">Cp: @(item.CpVolArc?.ToString("0.00") ?? "N/A")</span>
+                                                    <span class="badge @badgeCpk d-block">Cpk: @(item.CpkVolArc?.ToString("0.00") ?? "N/A")</span>
+                                                </div>
+                                            </div>
+
+                                            <div class="row text-center py-2 mb-3 bg-light rounded border">
+                                                <div class="col-4 border-end">
+                                                    <div class="text-muted small">Disparos</div>
+                                                    <div class="fw-bold fs-6">@item.TotalDisparos</div>
+                                                </div>
+                                                <div class="col-4 border-end">
+                                                    <div class="text-muted small">Calidad</div>
+                                                    <div class="fw-bold fs-6 text-success">@item.PorcentajeCalidad%</div>
+                                                </div>
+                                                <div class="col-4">
+                                                    <div class="text-muted small">NOK</div>
+                                                    <div class="fw-bold fs-6 text-danger">@item.TotalNok</div>
+                                                </div>
+                                            </div>
+
+                                            <ul class="list-unstyled small mb-0 d-grid gap-1">
+                                                <li><i class="bi bi-lightning-charge text-primary me-1"></i><strong>Corriente (X̄ ± s):</strong> @item.MediaCorriente A ± @item.DesvEstCorriente A</li>
+                                                <li><i class="bi bi-activity text-warning me-1"></i><strong>Vol. Arco (X̄ ± s):</strong> @item.MediaVolArc V ± @item.DesvEstVolArc V</li>
+                                                <li><i class="bi bi-sliders text-secondary me-1"></i><strong>Tolerancia Receta:</strong> @(item.LslVolArc.HasValue ? $"{item.LslVolArc} V – {item.UslVolArc} V" : "Sin receta activa")</li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Gráficas Comparativas Dinámicas -->
+        <div class="row g-3 mb-4">
+            <div class="col-lg-6">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                        <span>Calidad (% OK) y Rechazos (NOK)</span>
+                        <span class="badge bg-secondary-subtle text-dark" id="subtituloGrafica1">Consolidado por Celda</span>
+                    </div>
+                    <div class="card-body" style="height: 280px;">
+                        <canvas id="graficaComparativa"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header fw-semibold d-flex justify-content-between align-items-center">
+                        <span>Promedios Eléctricos: Corriente (A) vs. Vol. Arco (V)</span>
+                        <span class="badge bg-secondary-subtle text-dark" id="subtituloGrafica2">Consolidado por Celda</span>
+                    </div>
+                    <div class="card-body" style="height: 280px;">
+                        <canvas id="graficaParametros"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Tabla de Trazabilidad Paginada de 10 en 10 -->
+    <div class="card shadow-sm">
+        <div class="card-header bg-white py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span class="fw-bold"><i class="bi bi-list-check text-primary me-2"></i>Detalle de Trazabilidad de Disparos</span>
+            <div class="d-flex align-items-center gap-2">
+                <input type="text" id="buscadorTrazabilidad" class="form-control form-control-sm"
+                       placeholder="Buscar # disparo, celda o falla..." style="width: 230px;"
+                       oninput="filtrarYPaginarTabla(1)">
+                <select id="selectTamanoPagina" class="form-select form-select-sm" style="width: auto;"
+                        onchange="filtrarYPaginarTabla(1)">
+                    <option value="10" selected>10 por página</option>
+                    <option value="25">25 por página</option>
+                    <option value="50">50 por página</option>
+                </select>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Celda</th>
+                        <th>Salida</th>
+                        <th># Disparo</th>
+                        <th>Corriente</th>
+                        <th>Vol. Arco</th>
+                        <th>Energía</th>
+                        <th>Penetración</th>
+                        <th>Estatus</th>
+                        <th>Detalle</th>
+                    </tr>
+                </thead>
+                <tbody id="tbodyTrazabilidad"></tbody>
+            </table>
+        </div>
+        <div class="card-footer bg-white d-flex justify-content-between align-items-center flex-wrap gap-2 py-2">
+            <small class="text-muted" id="infoPaginacion">Mostrando 0 de 0 registros</small>
+            <nav aria-label="Paginación de trazabilidad">
+                <ul class="pagination pagination-sm mb-0" id="controlesPaginacion"></ul>
+            </nav>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+    <script>
+        const resumenesRaw = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Resumenes));
+        const disparosRaw = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.UltimosDisparos));
+        const modoUnaSolaCelda = @(abrirEnPrimeraCelda ? "true" : "false");
+        const idPrimeraCelda = '@(celdasAgrupadas.FirstOrDefault()?.Key.IdMaquina.ToString() ?? "TODAS")';
+
+        let chartCalidad = null;
+        let chartElectrico = null;
+
+        // Detectar nombres repetidos en JS para etiquetas consistentes
+        const conteoNombresJs = {};
+        const seenMaqJs = new Set();
+        resumenesRaw.forEach(r => {
+            if (!seenMaqJs.has(r.IdMaquina)) {
+                seenMaqJs.add(r.IdMaquina);
+                conteoNombresJs[r.NombreCelda] = (conteoNombresJs[r.NombreCelda] || 0) + 1;
+            }
+        });
+
+        function obtenerEtiquetaCelda(idMaquina, nombreCelda) {
+            return (conteoNombresJs[nombreCelda] || 0) > 1
+                ? `${nombreCelda} (ID ${idMaquina})`
+                : nombreCelda;
+        }
+
+        function obtenerDictamenCpk(cpk) {
+            if (cpk === null || cpk === undefined) return "Sin receta activa";
+            if (cpk >= 1.33) return "Proceso Capaz (Cpk >= 1.33)";
+            if (cpk >= 1.00) return "Capacidad Marginal (1.00 - 1.32)";
+            return "Fuera de Control (Cpk < 1.00)";
+        }
+
+        function actualizarGraficasPorCelda(filtroCelda) {
+            let etiquetas = [];
+            let calidadData = [];
+            let nokData = [];
+            let corrienteData = [];
+            let volArcData = [];
+            let etiquetaBadge = "";
+
+            if (filtroCelda === 'TODAS') {
+                const mapa = {};
+                resumenesRaw.forEach(r => {
+                    if (!mapa[r.IdMaquina]) {
+                        mapa[r.IdMaquina] = {
+                            label: obtenerEtiquetaCelda(r.IdMaquina, r.NombreCelda),
+                            ok: 0, nok: 0, total: 0, sumCorr: 0, sumVol: 0, count: 0
+                        };
+                    }
+                    const item = mapa[r.IdMaquina];
+                    item.ok += r.TotalOk;
+                    item.nok += r.TotalNok;
+                    item.total += r.TotalDisparos;
+                    item.sumCorr += r.MediaCorriente;
+                    item.sumVol += r.MediaVolArc;
+                    item.count += 1;
+                });
+
+                const valores = Object.values(mapa);
+                etiquetas = valores.map(v => v.label);
+                calidadData = valores.map(v => v.total > 0 ? +(v.ok / v.total * 100).toFixed(2) : 0);
+                nokData = valores.map(v => v.nok);
+                corrienteData = valores.map(v => +(v.sumCorr / v.count).toFixed(1));
+                volArcData = valores.map(v => +(v.sumVol / v.count).toFixed(2));
+                etiquetaBadge = "Consolidado por Celda";
+            } else {
+                const idNum = parseInt(filtroCelda);
+                const filtrados = resumenesRaw.filter(r => r.IdMaquina === idNum);
+                etiquetas = filtrados.map(r => `Salida ${r.Salida}`);
+                calidadData = filtrados.map(r => r.PorcentajeCalidad);
+                nokData = filtrados.map(r => r.TotalNok);
+                corrienteData = filtrados.map(r => r.MediaCorriente);
+                volArcData = filtrados.map(r => r.MediaVolArc);
+                etiquetaBadge = filtrados.length > 0
+                    ? obtenerEtiquetaCelda(filtrados[0].IdMaquina, filtrados[0].NombreCelda)
+                    : "Detalle por Salida";
+            }
+
+            document.getElementById('subtituloGrafica1').textContent = etiquetaBadge;
+            document.getElementById('subtituloGrafica2').textContent = etiquetaBadge;
+
+            const ctx1 = document.getElementById('graficaComparativa')?.getContext('2d');
+            if (ctx1) {
+                if (chartCalidad) chartCalidad.destroy();
+                chartCalidad = new Chart(ctx1, {
+                    type: 'bar',
+                    data: {
+                        labels: etiquetas,
+                        datasets: [
+                            { label: '% Calidad OK', data: calidadData, backgroundColor: 'rgba(25, 135, 84, 0.8)', maxBarThickness: 50, yAxisID: 'y' },
+                            { label: 'Disparos NOK', data: nokData, backgroundColor: 'rgba(220, 53, 69, 0.8)', maxBarThickness: 50, yAxisID: 'y1' }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: { type: 'linear', position: 'left', min: 0, max: 100 },
+                            y1: { type: 'linear', position: 'right', beginAtZero: true, grid: { drawOnChartArea: false } }
+                        }
+                    }
+                });
+            }
+
+            const ctx2 = document.getElementById('graficaParametros')?.getContext('2d');
+            if (ctx2) {
+                if (chartElectrico) chartElectrico.destroy();
+                chartElectrico = new Chart(ctx2, {
+                    type: 'bar',
+                    data: {
+                        labels: etiquetas,
+                        datasets: [
+                            { label: 'Corriente Media (A)', data: corrienteData, backgroundColor: 'rgba(13, 110, 253, 0.8)', maxBarThickness: 50, yAxisID: 'y' },
+                            { label: 'Vol. Arco Medio (V)', data: volArcData, backgroundColor: 'rgba(255, 193, 7, 0.85)', maxBarThickness: 50, yAxisID: 'y1' }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: { type: 'linear', position: 'left', beginAtZero: true },
+                            y1: { type: 'linear', position: 'right', beginAtZero: true, grid: { drawOnChartArea: false } }
+                        }
+                    }
+                });
+            }
+        }
+
+        function formatearFecha(isoStr) {
+            if (!isoStr) return "-";
+            const d = new Date(isoStr);
+            return d.toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' ' +
+                   d.toLocaleTimeString('es-MX', { hour12: false });
+        }
+
+        function filtrarYPaginarTabla(paginaActual = 1) {
+            const termino = (document.getElementById('buscadorTrazabilidad')?.value || '').toLowerCase().trim();
+            const tamano = parseInt(document.getElementById('selectTamanoPagina')?.value || '10');
+
+            const filtrados = disparosRaw.filter(d =>
+                !termino ||
+                String(d.NumSol).includes(termino) ||
+                (d.Celda || '').toLowerCase().includes(termino) ||
+                (d.EstatusCalidad || '').toLowerCase().includes(termino) ||
+                (d.DetallesFallas || '').toLowerCase().includes(termino)
+            );
+
+            const totalRegistros = filtrados.length;
+            const totalPaginas = Math.max(1, Math.ceil(totalRegistros / tamano));
+            if (paginaActual > totalPaginas) paginaActual = totalPaginas;
+
+            const inicio = (paginaActual - 1) * tamano;
+            const fin = Math.min(inicio + tamano, totalRegistros);
+            const paginaItems = filtrados.slice(inicio, fin);
+
+            const tbody = document.getElementById('tbodyTrazabilidad');
+            if (paginaItems.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="10" class="text-center text-muted py-3">Sin registros que coincidan con la búsqueda.</td></tr>`;
+            } else {
+                tbody.innerHTML = paginaItems.map(d => `
+                    <tr>
+                        <td>${formatearFecha(d.Fecha)}</td>
+                        <td class="fw-semibold">${d.Celda}</td>
+                        <td>Salida ${d.Salida}</td>
+                        <td class="fw-bold">#${d.NumSol}</td>
+                        <td>${d.Corriente} A</td>
+                        <td>${d.VolArc} V</td>
+                        <td>${d.Energia} J</td>
+                        <td>${d.Penetracion}</td>
+                        <td><span class="badge ${d.EstatusCalidad === 'OK' ? 'bg-success' : 'bg-danger'}">${d.EstatusCalidad}</span></td>
+                        <td class="small text-muted">${d.DetallesFallas}</td>
+                    </tr>
+                `).join('');
+            }
+
+            document.getElementById('infoPaginacion').textContent =
+                totalRegistros === 0
+                    ? 'Mostrando 0 registros'
+                    : `Mostrando ${inicio + 1} a ${fin} de ${totalRegistros} registros`;
+
+            const ul = document.getElementById('controlesPaginacion');
+            let htmlPag = `
+                <li class="page-item ${paginaActual === 1 ? 'disabled' : ''}">
+                    <button class="page-link" onclick="filtrarYPaginarTabla(${paginaActual - 1})">Anterior</button>
+                </li>`;
+
+            const startPage = Math.max(1, paginaActual - 2);
+            const endPage = Math.min(totalPaginas, paginaActual + 2);
+
+            for (let p = startPage; p <= endPage; p++) {
+                htmlPag += `
+                    <li class="page-item ${p === paginaActual ? 'active' : ''}">
+                        <button class="page-link" onclick="filtrarYPaginarTabla(${p})">${p}</button>
+                    </li>`;
+            }
+
+            htmlPag += `
+                <li class="page-item ${paginaActual === totalPaginas ? 'disabled' : ''}">
+                    <button class="page-link" onclick="filtrarYPaginarTabla(${paginaActual + 1})">Siguiente</button>
+                </li>`;
+            ul.innerHTML = htmlPag;
+        }
+
+        function obtenerMetadatosReporte() {
+            const usuarioBadge = document.querySelector('.navbar .badge span')?.textContent?.trim() || 'Sistema';
+            const desde = document.getElementById('filtroDesde')?.value?.replace('T', ' ') || '-';
+            const hasta = document.getElementById('filtroHasta')?.value?.replace('T', ' ') || '-';
+            const salidaVal = document.getElementById('filtroSalida')?.value;
+            const estatusVal = document.getElementById('filtroEstatus')?.value || 'TODOS';
+            const seleccionadas = Array.from(document.querySelectorAll('input[name="IdsMaquinas"]:checked'))
+                .map(cb => document.querySelector(`label[for="${cb.id}"]`)?.textContent?.trim());
+
+            return {
+                empresa: "AUTOTEK MÉXICO — PLANTA CUAUTITLÁN",
+                sistema: "SISTEMA TUCKER | AUDITORÍA Y CONTROL ESTADÍSTICO DE PROCESOS (SPC)",
+                fechaEmision: new Date().toLocaleString('es-MX', { hour12: false }),
+                generadoPor: usuarioBadge,
+                rangoFechas: `${desde} al ${hasta}`,
+                celdas: seleccionadas.length > 0 ? seleccionadas.join(', ') : 'Todas las celdas activas',
+                salida: salidaVal ? `Salida ${salidaVal}` : 'Todas (1 a 5)',
+                estatus: estatusVal,
+                totalMuestra: resumenesRaw.reduce((acc, r) => acc + r.TotalDisparos, 0)
+            };
+        }
+
+        async function exportarExcelEmpresarial() {
+            if (!resumenesRaw.length) {
+                Swal.fire('Sin datos', 'No hay registros filtrados para exportar.', 'info');
+                return;
+            }
+
+            Swal.fire({
+                title: 'Generando reporte ejecutivo...',
+                text: 'Aplicando formato corporativo y estilos SPC',
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading()
+            });
+
+            try {
+                const meta = obtenerMetadatosReporte();
+                const wb = new ExcelJS.Workbook();
+                wb.creator = 'Sistema Tucker - Autotek México';
+                wb.created = new Date();
+
+                // Paleta corporativa
+                const colores = {
+                    bannerOscuro: 'FF1E293B',
+                    subBanner: 'FF334155',
+                    azulTabla: 'FF0F4C81',
+                    fondoMeta: 'FFF1F5F9',
+                    zebra: 'FFF8FAFC',
+                    bordeSuave: 'FFCBD5E1',
+                    verdeFondo: 'FFD1FAE5',
+                    verdeTexto: 'FF065F46',
+                    amarilloFondo: 'FFFEF3C7',
+                    amarilloTexto: 'FF92400E',
+                    rojoFondo: 'FFFEE2E2',
+                    rojoTexto: 'FF991B1B',
+                    grisFondo: 'FFE2E8F0',
+                    grisTexto: 'FF334155'
+                };
+
+                const bordeFino = {
+                    top: { style: 'thin', color: { argb: colores.bordeSuave } },
+                    left: { style: 'thin', color: { argb: colores.bordeSuave } },
+                    bottom: { style: 'thin', color: { argb: colores.bordeSuave } },
+                    right: { style: 'thin', color: { argb: colores.bordeSuave } }
+                };
+
+                // =========================================================
+                // HOJA 1: RESUMEN EJECUTIVO SPC
+                // =========================================================
+                const ws1 = wb.addWorksheet('Resumen_Ejecutivo_SPC', {
+                    views: [{ showGridLines: true, state: 'frozen', ySplit: 9 }]
+                });
+
+                // Banner principal
+                ws1.mergeCells('A1:P1');
+                ws1.getCell('A1').value = meta.empresa;
+                ws1.getCell('A1').font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
+                ws1.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colores.bannerOscuro } };
+                ws1.getCell('A1').alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+                ws1.getRow(1).height = 28;
+
+                ws1.mergeCells('A2:P2');
+                ws1.getCell('A2').value = meta.sistema;
+                ws1.getCell('A2').font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FFE2E8F0' } };
+                ws1.getCell('A2').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colores.subBanner } };
+                ws1.getCell('A2').alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+                ws1.getRow(2).height = 20;
+
+                ws1.getRow(3).height = 10;
+
+                // Bloque de metadatos con celdas combinadas (sin textos cortados)
+                const bloquesMeta = [
+                    { fila: 4, lbl1: 'A4:B4', txt1: 'Fecha de Emisión:', val1: 'C4:E4', v1: meta.fechaEmision, lbl2: 'G4:H4', txt2: 'Generado por:', val2: 'I4:P4', v2: meta.generadoPor },
+                    { fila: 5, lbl1: 'A5:B5', txt1: 'Periodo Analizado:', val1: 'C5:E5', v1: meta.rangoFechas, lbl2: 'G5:H5', txt2: 'Celdas Analizadas:', val2: 'I5:P5', v2: meta.celdas },
+                    { fila: 6, lbl1: 'A6:B6', txt1: 'Salida Filtrada:', val1: 'C6:E6', v1: meta.salida, lbl2: 'G6:H6', txt2: 'Estatus Filtrado:', val2: 'I6:P6', v2: meta.estatus },
+                    { fila: 7, lbl1: 'A7:B7', txt1: 'Total Disparos Evaluados:', val1: 'C7:E7', v1: meta.totalMuestra, lbl2: 'G7:H7', txt2: 'Meta Industrial SPC:', val2: 'I7:P7', v2: 'Cpk ≥ 1.33 (Proceso Capaz)' }
+                ];
+
+                bloquesMeta.forEach(b => {
+                    ws1.getRow(b.fila).height = 20;
+                    ws1.mergeCells(b.lbl1);
+                    ws1.mergeCells(b.val1);
+                    ws1.mergeCells(b.lbl2);
+                    ws1.mergeCells(b.val2);
+
+                    const cLbl1 = ws1.getCell(b.lbl1.split(':')[0]);
+                    cLbl1.value = b.txt1;
+                    cLbl1.font = { bold: true, size: 10, color: { argb: 'FF1E293B' } };
+                    cLbl1.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colores.fondoMeta } };
+
+                    const cVal1 = ws1.getCell(b.val1.split(':')[0]);
+                    cVal1.value = b.v1;
+                    cVal1.font = { size: 10 };
+                    cVal1.alignment = { horizontal: 'left', vertical: 'middle' };
+
+                    const cLbl2 = ws1.getCell(b.lbl2.split(':')[0]);
+                    cLbl2.value = b.txt2;
+                    cLbl2.font = { bold: true, size: 10, color: { argb: 'FF1E293B' } };
+                    cLbl2.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colores.fondoMeta } };
+
+                    const cVal2 = ws1.getCell(b.val2.split(':')[0]);
+                    cVal2.value = b.v2;
+                    cVal2.font = { size: 10 };
+                    cVal2.alignment = { horizontal: 'left', vertical: 'middle' };
+
+                    for (let col = 1; col <= 16; col++) {
+                        if (col !== 6) {
+                            const cell = ws1.getRow(b.fila).getCell(col);
+                            cell.border = bordeFino;
+                            cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+                        }
+                    }
+                });
+
+                ws1.getRow(8).height = 12;
+
+                // Encabezados de tabla (Fila 9)
+                const headers1 = [
+                    'ID Máquina', 'Celda / Equipo', 'Salida', 'Total Disparos', 'Piezas OK',
+                    'Piezas NOK', '% Calidad', 'Corriente Media (A)', 'Desv. Est. Corriente',
+                    'Vol. Arco Medio (V)', 'Desv. Est. VolArc', 'LSL VolArc (V)', 'USL VolArc (V)',
+                    'Índice Cp', 'Índice Cpk', 'Dictamen de Capacidad'
+                ];
+
+                const headerRow1 = ws1.getRow(9);
+                headerRow1.values = headers1;
+                headerRow1.height = 28;
+                headerRow1.eachCell(cell => {
+                    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colores.azulTabla } };
+                    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+                    cell.border = bordeFino;
+                });
+
+                ws1.autoFilter = 'A9:P9';
+
+                // Filas de datos SPC
+                resumenesRaw.forEach((r, idx) => {
+                    const rowIndex = 10 + idx;
+                    const row = ws1.getRow(rowIndex);
+                    row.height = 21;
+
+                    row.values = [
+                        r.IdMaquina,
+                        obtenerEtiquetaCelda(r.IdMaquina, r.NombreCelda),
+                        `Salida ${r.Salida}`,
+                        r.TotalDisparos,
+                        r.TotalOk,
+                        r.TotalNok,
+                        r.PorcentajeCalidad / 100,
+                        r.MediaCorriente,
+                        r.DesvEstCorriente,
+                        r.MediaVolArc,
+                        r.DesvEstVolArc,
+                        r.LslVolArc ?? 'N/A',
+                        r.UslVolArc ?? 'N/A',
+                        r.CpVolArc ?? 'N/A',
+                        r.CpkVolArc ?? 'N/A',
+                        obtenerDictamenCpk(r.CpkVolArc)
+                    ];
+
+                    const esPar = idx % 2 === 1;
+                    row.eachCell((cell, colNumber) => {
+                        cell.font = { name: 'Calibri', size: 10 };
+                        cell.border = bordeFino;
+                        cell.alignment = { vertical: 'middle', horizontal: 'center' };
+
+                        if (esPar) {
+                            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colores.zebra } };
+                        }
+
+                        if (colNumber === 2 || colNumber === 16) {
+                            cell.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+                        }
+                        if (colNumber === 2) cell.font = { bold: true, size: 10 };
+                    });
+
+                    // Formatos numéricos
+                    row.getCell(4).numFmt = '#,##0';
+                    row.getCell(5).numFmt = '#,##0';
+                    row.getCell(6).numFmt = '#,##0';
+                    row.getCell(7).numFmt = '0.00%';
+                    row.getCell(8).numFmt = '0.0';
+                    row.getCell(9).numFmt = '0.00';
+                    row.getCell(10).numFmt = '0.00';
+                    row.getCell(11).numFmt = '0.00';
+                    if (typeof r.LslVolArc === 'number') row.getCell(12).numFmt = '0.00';
+                    if (typeof r.UslVolArc === 'number') row.getCell(13).numFmt = '0.00';
+                    if (typeof r.CpVolArc === 'number') row.getCell(14).numFmt = '0.00';
+                    if (typeof r.CpkVolArc === 'number') row.getCell(15).numFmt = '0.00';
+
+                    // Semáforo visual en Cpk y Dictamen
+                    const cpkCell = row.getCell(15);
+                    const dictCell = row.getCell(16);
+                    let estiloSemaforo = { fondo: colores.grisFondo, texto: colores.grisTexto };
+
+                    if (r.CpkVolArc !== null && r.CpkVolArc !== undefined) {
+                        if (r.CpkVolArc >= 1.33) {
+                            estiloSemaforo = { fondo: colores.verdeFondo, texto: colores.verdeTexto };
+                        } else if (r.CpkVolArc >= 1.00) {
+                            estiloSemaforo = { fondo: colores.amarilloFondo, texto: colores.amarilloTexto };
+                        } else {
+                            estiloSemaforo = { fondo: colores.rojoFondo, texto: colores.rojoTexto };
+                        }
+                    }
+
+                    [cpkCell, dictCell].forEach(c => {
+                        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: estiloSemaforo.fondo } };
+                        c.font = { bold: true, size: 10, color: { argb: estiloSemaforo.texto } };
+                    });
+                });
+
+                // Fila de Totales / Consolidado con fórmulas nativas de Excel
+                const filaFin = 9 + resumenesRaw.length;
+                const filaTotal = filaFin + 1;
+                const totalRow = ws1.getRow(filaTotal);
+                totalRow.height = 24;
+
+                ws1.mergeCells(`A${filaTotal}:C${filaTotal}`);
+                totalRow.getCell(1).value = 'CONSOLIDADO GENERAL DE PLANTA';
+                totalRow.getCell(4).value = { formula: `SUM(D10:D${filaFin})` };
+                totalRow.getCell(5).value = { formula: `SUM(E10:E${filaFin})` };
+                totalRow.getCell(6).value = { formula: `SUM(F10:F${filaFin})` };
+                totalRow.getCell(7).value = { formula: `IF(D${filaTotal}>0, E${filaTotal}/D${filaTotal}, 0)` };
+                totalRow.getCell(8).value = { formula: `AVERAGE(H10:H${filaFin})` };
+                totalRow.getCell(10).value = { formula: `AVERAGE(J10:J${filaFin})` };
+                totalRow.getCell(15).value = { formula: `AVERAGE(O10:O${filaFin})` };
+
+                totalRow.eachCell({ includeEmpty: true }, (cell, col) => {
+                    if (col <= 16) {
+                        cell.font = { bold: true, size: 10, color: { argb: 'FF0F172A' } };
+                        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+                        cell.alignment = { vertical: 'middle', horizontal: col === 1 ? 'left' : 'center', indent: col === 1 ? 1 : 0 };
+                        cell.border = {
+                            top: { style: 'medium', color: { argb: colores.bannerOscuro } },
+                            bottom: { style: 'double', color: { argb: colores.bannerOscuro } },
+                            left: bordeFino.left,
+                            right: bordeFino.right
+                        };
+                    }
+                });
+
+                totalRow.getCell(4).numFmt = '#,##0';
+                totalRow.getCell(5).numFmt = '#,##0';
+                totalRow.getCell(6).numFmt = '#,##0';
+                totalRow.getCell(7).numFmt = '0.00%';
+                totalRow.getCell(8).numFmt = '0.0';
+                totalRow.getCell(10).numFmt = '0.00';
+                totalRow.getCell(15).numFmt = '0.00';
+
+                // Anchos de columna calibrados
+                ws1.columns = [
+                    { width: 13 }, { width: 25 }, { width: 12 }, { width: 15 }, { width: 13 },
+                    { width: 13 }, { width: 13 }, { width: 18 }, { width: 18 }, { width: 18 },
+                    { width: 17 }, { width: 15 }, { width: 15 }, { width: 13 }, { width: 13 }, { width: 32 }
+                ];
+
+                // =========================================================
+                // HOJA 2: BITÁCORA DE TRAZABILIDAD DE DISPAROS
+                // =========================================================
+                const ws2 = wb.addWorksheet('Trazabilidad_Disparos', {
+                    views: [{ showGridLines: true, state: 'frozen', ySplit: 6 }]
+                });
+
+                ws2.mergeCells('A1:L1');
+                ws2.getCell('A1').value = `${meta.empresa} — BITÁCORA DE TRAZABILIDAD DE SOLDADURA TUCKER`;
+                ws2.getCell('A1').font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FFFFFFFF' } };
+                ws2.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colores.bannerOscuro } };
+                ws2.getCell('A1').alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+                ws2.getRow(1).height = 26;
+
+                ws2.mergeCells('A2:L2');
+                ws2.getCell('A2').value = `Periodo: ${meta.rangoFechas}   |   Celdas: ${meta.celdas}   |   Emitido: ${meta.fechaEmision} (${meta.generadoPor})`;
+                ws2.getCell('A2').font = { name: 'Calibri', size: 10, color: { argb: 'FFE2E8F0' } };
+                ws2.getCell('A2').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colores.subBanner } };
+                ws2.getCell('A2').alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+                ws2.getRow(2).height = 20;
+
+                ws2.getRow(3).height = 10;
+
+                const headers2 = [
+                    'ID Registro', 'Fecha y Hora', 'Celda / Equipo', 'Salida', '# Disparo',
+                    'Corriente (A)', 'Vol. Arco (V)', 'Energía (J)', 'Tiempo (ms)',
+                    'Penetración', 'Estatus Calidad', 'Observaciones / Fallas'
+                ];
+
+                const headerRow2 = ws2.getRow(6);
+                headerRow2.values = headers2;
+                headerRow2.height = 26;
+                headerRow2.eachCell(cell => {
+                    cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colores.azulTabla } };
+                    cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+                    cell.border = bordeFino;
+                });
+
+                ws2.autoFilter = 'A6:L6';
+
+                disparosRaw.forEach((d, idx) => {
+                    const row = ws2.getRow(7 + idx);
+                    row.height = 20;
+                    const esOk = d.EstatusCalidad === 'OK';
+
+                    row.values = [
+                        d.IdRegistro,
+                        formatearFecha(d.Fecha),
+                        d.Celda,
+                        `Salida ${d.Salida}`,
+                        d.NumSol,
+                        d.Corriente,
+                        d.VolArc,
+                        d.Energia,
+                        d.Tiempo,
+                        d.Penetracion,
+                        d.EstatusCalidad,
+                        d.DetallesFallas
+                    ];
+
+                    row.eachCell((cell, col) => {
+                        cell.font = { name: 'Calibri', size: 10 };
+                        cell.border = bordeFino;
+                        cell.alignment = { vertical: 'middle', horizontal: col === 3 || col === 12 ? 'left' : 'center', indent: col === 3 || col === 12 ? 1 : 0 };
+                        if (idx % 2 === 1) {
+                            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colores.zebra } };
+                        }
+                    });
+
+                    const statusCell = row.getCell(11);
+                    statusCell.fill = {
+                        type: 'pattern',
+                        pattern: 'solid',
+                        fgColor: { argb: esOk ? colores.verdeFondo : colores.rojoFondo }
+                    };
+                    statusCell.font = {
+                        bold: true,
+                        size: 10,
+                        color: { argb: esOk ? colores.verdeTexto : colores.rojoTexto }
+                    };
+                });
+
+                ws2.columns = [
+                    { width: 13 }, { width: 21 }, { width: 22 }, { width: 12 }, { width: 13 },
+                    { width: 15 }, { width: 15 }, { width: 14 }, { width: 14 }, { width: 14 },
+                    { width: 16 }, { width: 52 }
+                ];
+
+                // Descarga directa del archivo .xlsx
+                const buffer = await wb.xlsx.writeBuffer();
+                const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+                const url = window.URL.createObjectURL(blob);
+                const enlace = document.createElement('a');
+                const fechaArchivo = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+
+                enlace.href = url;
+                enlace.download = `Autotek_Reporte_SPC_Tucker_${fechaArchivo}.xlsx`;
+                document.body.appendChild(enlace);
+                enlace.click();
+                document.body.removeChild(enlace);
+                window.URL.revokeObjectURL(url);
+
+                Swal.close();
+            } catch (err) {
+                Swal.fire('Error al exportar', err.message, 'error');
+            }
+        }
+
+        function exportarPdfEjecutivo() {
+            if (!resumenesRaw.length) {
+                Swal.fire('Sin datos', 'No hay registros filtrados para exportar.', 'info');
+                return;
+            }
+
+            Swal.fire({
+                title: 'Generando PDF Ejecutivo...',
+                text: 'Construyendo dictamen SPC y bitácora de trazabilidad',
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading()
+            });
+
+            // Permitir que el modal de carga se dibuje antes de procesar las tablas
+            setTimeout(() => {
+                try {
+                    const meta = obtenerMetadatosReporte();
+                    const { jsPDF } = window.jspdf;
+                    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'letter' });
+                    const pageWidth = doc.internal.pageSize.getWidth();   // 279.4 mm
+                    const pageHeight = doc.internal.pageSize.getHeight(); // 215.9 mm
+                    const marginX = 10;
+                    const contentWidth = pageWidth - (marginX * 2);       // 259.4 mm
+
+                    // Paleta corporativa idéntica al Excel
+                    const c = {
+                        bannerOscuro: [30, 41, 59],
+                        subBanner: [51, 65, 85],
+                        azulTabla: [15, 76, 129],
+                        fondoMeta: [241, 245, 249],
+                        zebra: [248, 250, 252],
+                        bordeSuave: [203, 213, 225],
+                        totalFondo: [226, 232, 240],
+                        verdeFondo: [209, 250, 229],
+                        verdeTexto: [6, 95, 70],
+                        amarilloFondo: [254, 243, 199],
+                        amarilloTexto: [146, 64, 14],
+                        rojoFondo: [254, 226, 226],
+                        rojoTexto: [153, 27, 27],
+                        grisFondo: [226, 232, 240],
+                        grisTexto: [51, 65, 85]
+                    };
+
+                    const limpiarTextoPdf = (txt) => String(txt ?? '')
+                        .replace(/—/g, '-')
+                        .replace(/≥/g, '>=');
+
+                    const dibujarEncabezadoPagina = (esPortada) => {
+                        if (esPortada) {
+                            // Banner principal completo en página 1
+                            doc.setFillColor(...c.bannerOscuro);
+                            doc.rect(marginX, 10, contentWidth, 10, 'F');
+                            doc.setTextColor(255, 255, 255);
+                            doc.setFont('helvetica', 'bold');
+                            doc.setFontSize(12);
+                            doc.text(limpiarTextoPdf(meta.empresa), marginX + 3, 16.5);
+
+                            doc.setFillColor(...c.subBanner);
+                            doc.rect(marginX, 20, contentWidth, 6.5, 'F');
+                            doc.setTextColor(226, 232, 240);
+                            doc.setFont('helvetica', 'italic');
+                            doc.setFontSize(8.5);
+                            doc.text(limpiarTextoPdf(meta.sistema), marginX + 3, 24.3);
+                            doc.setFont('helvetica', 'normal');
+                            doc.text(`Emitido: ${meta.fechaEmision}`, pageWidth - marginX - 3, 24.3, { align: 'right' });
+                        } else {
+                            // Encabezado compacto institucional para páginas siguientes
+                            doc.setFillColor(...c.bannerOscuro);
+                            doc.rect(marginX, 10, contentWidth, 11, 'F');
+                            doc.setTextColor(255, 255, 255);
+                            doc.setFont('helvetica', 'bold');
+                            doc.setFontSize(9.5);
+                            doc.text(limpiarTextoPdf(meta.empresa), marginX + 3, 16.8);
+                            doc.setFont('helvetica', 'normal');
+                            doc.setFontSize(8);
+                            doc.text(`Auditoria SPC Tucker | Emitido: ${meta.fechaEmision}`, pageWidth - marginX - 3, 16.8, { align: 'right' });
+                        }
+                    };
+
+                    // 1. Dibujar Portada y Ficha de Metadatos
+                    dibujarEncabezadoPagina(true);
+
+                    doc.autoTable({
+                        startY: 28.5,
+                        margin: { left: marginX, right: marginX },
+                        theme: 'grid',
+                        styles: {
+                            font: 'helvetica',
+                            fontSize: 7.5,
+                            cellPadding: 1.6,
+                            lineColor: c.bordeSuave,
+                            lineWidth: 0.2,
+                            textColor: [30, 41, 59]
+                        },
+                        columnStyles: {
+                            0: { fillColor: c.fondoMeta, fontStyle: 'bold', cellWidth: 36 },
+                            1: { cellWidth: 93.7 },
+                            2: { fillColor: c.fondoMeta, fontStyle: 'bold', cellWidth: 36 },
+                            3: { cellWidth: 93.7 }
+                        },
+                        body: [
+                            ['Fecha de Emisión:', meta.fechaEmision, 'Generado por:', meta.generadoPor],
+                            ['Periodo Analizado:', meta.rangoFechas, 'Celdas Analizadas:', limpiarTextoPdf(meta.celdas)],
+                            ['Salida Filtrada:', meta.salida, 'Estatus Filtrado:', meta.estatus],
+                            ['Disparos Evaluados:', meta.totalMuestra.toLocaleString('es-MX'), 'Meta Industrial SPC:', 'Cpk >= 1.33 (Proceso Capaz)']
+                        ]
+                    });
+
+                    // 2. Cálculos consolidados y Tarjetas KPI Ejecutivas
+                    const totalDisp = resumenesRaw.reduce((acc, r) => acc + r.TotalDisparos, 0);
+                    const totalOk = resumenesRaw.reduce((acc, r) => acc + r.TotalOk, 0);
+                    const totalNok = resumenesRaw.reduce((acc, r) => acc + r.TotalNok, 0);
+                    const pctGlobal = totalDisp > 0 ? ((totalOk / totalDisp) * 100).toFixed(2) : '0.00';
+                    const avgCorr = (resumenesRaw.reduce((acc, r) => acc + r.MediaCorriente, 0) / resumenesRaw.length).toFixed(1);
+                    const avgVol = (resumenesRaw.reduce((acc, r) => acc + r.MediaVolArc, 0) / resumenesRaw.length).toFixed(2);
+                    const cpksValidos = resumenesRaw.filter(r => typeof r.CpkVolArc === 'number').map(r => r.CpkVolArc);
+                    const avgCpk = cpksValidos.length > 0
+                        ? (cpksValidos.reduce((a, b) => a + b, 0) / cpksValidos.length).toFixed(2)
+                        : 'N/A';
+
+                    const kpiY = doc.lastAutoTable.finalY + 3;
+                    const gap = 3;
+                    const kpiW = (contentWidth - (gap * 3)) / 4;
+                    const kpis = [
+                        { titulo: 'TOTAL DISPAROS', valor: totalDisp.toLocaleString('es-MX'), sub: `${resumenesRaw.length} combinaciones celda/salida`, acento: c.azulTabla },
+                        { titulo: 'CALIDAD GLOBAL (OK)', valor: `${pctGlobal}%`, sub: `${totalOk.toLocaleString('es-MX')} piezas conformes`, acento: c.verdeTexto },
+                        { titulo: 'RECHAZOS DETECTADOS (NOK)', valor: totalNok.toLocaleString('es-MX'), sub: 'Fuera de tolerancia de receta', acento: c.rojoTexto },
+                        { titulo: 'INDICE CPK PROMEDIO', valor: avgCpk, sub: `Corr: ${avgCorr} A | VolArc: ${avgVol} V`, acento: c.bannerOscuro }
+                    ];
+
+                    kpis.forEach((k, i) => {
+                        const x = marginX + i * (kpiW + gap);
+                        doc.setFillColor(...c.fondoMeta);
+                        doc.setDrawColor(...c.bordeSuave);
+                        doc.roundedRect(x, kpiY, kpiW, 14, 1.2, 1.2, 'FD');
+                        doc.setFillColor(...k.acento);
+                        doc.rect(x, kpiY, 1.5, 14, 'F');
+
+                        doc.setFont('helvetica', 'bold');
+                        doc.setFontSize(6.8);
+                        doc.setTextColor(100, 116, 139);
+                        doc.text(k.titulo, x + 4, kpiY + 4.2);
+
+                        doc.setFontSize(11);
+                        doc.setTextColor(...k.acento);
+                        doc.text(k.valor, x + 4, kpiY + 9.3);
+
+                        doc.setFont('helvetica', 'normal');
+                        doc.setFontSize(6.5);
+                        doc.setTextColor(71, 85, 105);
+                        doc.text(k.sub, x + 4, kpiY + 12.6);
+                    });
+
+                    // 3. Sección 1: Tabla Ejecutiva SPC
+                    const sec1Y = kpiY + 19;
+                    doc.setFont('helvetica', 'bold');
+                    doc.setFontSize(9.5);
+                    doc.setTextColor(...c.bannerOscuro);
+                    doc.text('1. RESUMEN EJECUTIVO DE CAPACIDAD DE PROCESO (SPC)', marginX, sec1Y);
+
+                    doc.autoTable({
+                        startY: sec1Y + 2,
+                        margin: { top: 24, bottom: 14, left: marginX, right: marginX },
+                        theme: 'grid',
+                        head: [[
+                            'Celda / Equipo', 'Salida', 'Disparos', 'OK', 'NOK', '% Cal.',
+                            'Corr. (A)', 'Desv. s', 'VolArc (V)', 'Desv. s',
+                            'LSL (V)', 'USL (V)', 'Cp', 'Cpk', 'Dictamen de Capacidad'
+                        ]],
+                        body: resumenesRaw.map(r => [
+                            limpiarTextoPdf(obtenerEtiquetaCelda(r.IdMaquina, r.NombreCelda)),
+                            `Salida ${r.Salida}`,
+                            r.TotalDisparos,
+                            r.TotalOk,
+                            r.TotalNok,
+                            `${r.PorcentajeCalidad}%`,
+                            r.MediaCorriente.toFixed(1),
+                            r.DesvEstCorriente.toFixed(2),
+                            r.MediaVolArc.toFixed(2),
+                            r.DesvEstVolArc.toFixed(2),
+                            r.LslVolArc ?? 'N/A',
+                            r.UslVolArc ?? 'N/A',
+                            r.CpVolArc != null ? r.CpVolArc.toFixed(2) : 'N/A',
+                            r.CpkVolArc != null ? r.CpkVolArc.toFixed(2) : 'N/A',
+                            limpiarTextoPdf(obtenerDictamenCpk(r.CpkVolArc))
+                        ]),
+                        foot: [[
+                            'CONSOLIDADO PLANTA', '-', totalDisp, totalOk, totalNok, `${pctGlobal}%`,
+                            avgCorr, '-', avgVol, '-', '-', '-', '-', avgCpk, 'Resumen General'
+                        ]],
+                        showFoot: 'lastPage',
+                        styles: {
+                            font: 'helvetica',
+                            fontSize: 7,
+                            cellPadding: 1.5,
+                            halign: 'center',
+                            valign: 'middle',
+                            lineColor: c.bordeSuave,
+                            lineWidth: 0.2,
+                            textColor: [15, 23, 42]
+                        },
+                        headStyles: {
+                            fillColor: c.azulTabla,
+                            textColor: [255, 255, 255],
+                            fontStyle: 'bold',
+                            fontSize: 7
+                        },
+                        footStyles: {
+                            fillColor: c.totalFondo,
+                            textColor: [15, 23, 42],
+                            fontStyle: 'bold',
+                            fontSize: 7
+                        },
+                        alternateRowStyles: {
+                            fillColor: c.zebra
+                        },
+                        columnStyles: {
+                            0: { halign: 'left', fontStyle: 'bold', cellWidth: 30 },
+                            1: { cellWidth: 14 },
+                            2: { cellWidth: 15 },
+                            3: { cellWidth: 13 },
+                            4: { cellWidth: 13 },
+                            5: { cellWidth: 15 },
+                            6: { cellWidth: 17 },
+                            7: { cellWidth: 14 },
+                            8: { cellWidth: 17 },
+                            9: { cellWidth: 14 },
+                            10: { cellWidth: 14 },
+                            11: { cellWidth: 14 },
+                            12: { cellWidth: 13 },
+                            13: { cellWidth: 14 },
+                            14: { halign: 'left', cellWidth: 42.4 }
+                        },
+                        didParseCell: (data) => {
+                            if (data.section === 'body' && (data.column.index === 13 || data.column.index === 14)) {
+                                const cpkVal = resumenesRaw[data.row.index]?.CpkVolArc;
+                                let bg = c.grisFondo;
+                                let fg = c.grisTexto;
+                                if (cpkVal !== null && cpkVal !== undefined) {
+                                    if (cpkVal >= 1.33) { bg = c.verdeFondo; fg = c.verdeTexto; }
+                                    else if (cpkVal >= 1.00) { bg = c.amarilloFondo; fg = c.amarilloTexto; }
+                                    else { bg = c.rojoFondo; fg = c.rojoTexto; }
+                                }
+                                data.cell.styles.fillColor = bg;
+                                data.cell.styles.textColor = fg;
+                                data.cell.styles.fontStyle = 'bold';
+                            }
+                        },
+                        didDrawPage: (data) => {
+                            if (data.pageNumber > 1) dibujarEncabezadoPagina(false);
+                        }
+                    });
+
+                    // 4. Sección 2: Bitácora de Trazabilidad en hoja separada
+                    if (disparosRaw.length > 0) {
+                        doc.addPage();
+                        dibujarEncabezadoPagina(false);
+
+                        doc.setFont('helvetica', 'bold');
+                        doc.setFontSize(9.5);
+                        doc.setTextColor(...c.bannerOscuro);
+                        doc.text(`2. BITACORA DE TRAZABILIDAD DE DISPAROS TUCKER (${disparosRaw.length} registros)`, marginX, 26);
+
+                        doc.autoTable({
+                            startY: 28,
+                            margin: { top: 24, bottom: 14, left: marginX, right: marginX },
+                            theme: 'grid',
+                            head: [[
+                                'ID Reg.', 'Fecha y Hora', 'Celda / Equipo', 'Salida', '# Disparo',
+                                'Corr. (A)', 'VolArc (V)', 'Energia (J)', 'Tiempo (ms)',
+                                'Penet.', 'Estatus', 'Observaciones / Fallas'
+                            ]],
+                            body: disparosRaw.map(d => [
+                                d.IdRegistro,
+                                formatearFecha(d.Fecha),
+                                limpiarTextoPdf(d.Celda),
+                                `Salida ${d.Salida}`,
+                                `#${d.NumSol}`,
+                                d.Corriente,
+                                d.VolArc,
+                                d.Energia,
+                                d.Tiempo,
+                                d.Penetracion,
+                                d.EstatusCalidad,
+                                limpiarTextoPdf(d.DetallesFallas)
+                            ]),
+                            styles: {
+                                font: 'helvetica',
+                                fontSize: 6.8,
+                                cellPadding: 1.4,
+                                halign: 'center',
+                                valign: 'middle',
+                                lineColor: c.bordeSuave,
+                                lineWidth: 0.2,
+                                textColor: [15, 23, 42]
+                            },
+                            headStyles: {
+                                fillColor: c.azulTabla,
+                                textColor: [255, 255, 255],
+                                fontStyle: 'bold',
+                                fontSize: 7
+                            },
+                            alternateRowStyles: {
+                                fillColor: c.zebra
+                            },
+                            columnStyles: {
+                                0: { cellWidth: 15 },
+                                1: { cellWidth: 28 },
+                                2: { halign: 'left', fontStyle: 'bold', cellWidth: 28 },
+                                3: { cellWidth: 14 },
+                                4: { cellWidth: 17 },
+                                5: { cellWidth: 16 },
+                                6: { cellWidth: 16 },
+                                7: { cellWidth: 16 },
+                                8: { cellWidth: 16 },
+                                9: { cellWidth: 14 },
+                                10: { cellWidth: 16 },
+                                11: { halign: 'left', cellWidth: 63.4 }
+                            },
+                            didParseCell: (data) => {
+                                if (data.section === 'body' && data.column.index === 10) {
+                                    const esOk = data.cell.raw === 'OK';
+                                    data.cell.styles.fillColor = esOk ? c.verdeFondo : c.rojoFondo;
+                                    data.cell.styles.textColor = esOk ? c.verdeTexto : c.rojoTexto;
+                                    data.cell.styles.fontStyle = 'bold';
+                                }
+                            },
+                            didDrawPage: () => {
+                                dibujarEncabezadoPagina(false);
+                            }
+                        });
+                    }
+
+                    // 5. Pie de página corporativo con numeración "Página X de Y"
+                    const totalPaginas = doc.getNumberOfPages();
+                    for (let i = 1; i <= totalPaginas; i++) {
+                        doc.setPage(i);
+                        doc.setDrawColor(...c.bordeSuave);
+                        doc.line(marginX, pageHeight - 11, pageWidth - marginX, pageHeight - 11);
+
+                        doc.setFont('helvetica', 'normal');
+                        doc.setFontSize(7.5);
+                        doc.setTextColor(100, 116, 139);
+                        doc.text(
+                            `Autotek Mexico - Planta Cuautitlan | Reporte generado por ${meta.generadoPor}`,
+                            marginX,
+                            pageHeight - 6.5
+                        );
+                        doc.text(
+                            `Pagina ${i} de ${totalPaginas}`,
+                            pageWidth - marginX,
+                            pageHeight - 6.5,
+                            { align: 'right' }
+                        );
+                    }
+
+                    const fechaArchivo = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+                    doc.save(`Autotek_Dictamen_SPC_${fechaArchivo}.pdf`);
+                    Swal.close();
+                } catch (err) {
+                    Swal.fire('Error al generar PDF', err.message, 'error');
+                }
+            }, 80);
+        }
+        // Inicializar gráficas y tabla de trazabilidad al cargar o filtrar la vista
+        document.addEventListener('DOMContentLoaded', () => {
+            if (typeof actualizarGraficasPorCelda === 'function') {
+                actualizarGraficasPorCelda(modoUnaSolaCelda ? idPrimeraCelda : 'TODAS');
+            }
+            if (typeof filtrarYPaginarTabla === 'function') {
+                filtrarYPaginarTabla(1);
+            }
+        });
+    </script>
+}
